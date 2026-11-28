@@ -37,9 +37,22 @@ class Andar(models.Model):
     nome = models.CharField(max_length=100)
     imagem_mapa = models.ImageField(upload_to="andares/", blank=True)
     descricao = models.TextField(blank=True)
+    orientacao_navegacao = models.TextField(
+        blank=True, help_text="Orientação oficial exibida quando o traçado interno ainda não estiver cadastrado.",
+    )
+    fonte_orientacao = models.URLField(blank=True, help_text="Página institucional da orientação de acesso.")
+    planta_publicada = models.URLField(blank=True, help_text="Imagem da planta de referência publicada pela instituição.")
 
     def __str__(self):
         return f"{self.predio.sigla} - {self.nome}"
+
+    def clean(self):
+        super().clean()
+        if (
+            self.pk and Andar.objects.filter(pk=self.pk).exclude(predio_id=self.predio_id).exists()
+            and (self.pontos.exists() or self.espacos.exists())
+        ):
+            raise ValidationError({"predio": "Desvincule os pontos e espaços antes de mudar o prédio do andar."})
 
 
 class TipoEspaco(models.Model):
@@ -76,11 +89,20 @@ class Espaco(models.Model):
     descricao = models.TextField(blank=True)
     posicao_x = models.FloatField(null=True, blank=True)
     posicao_y = models.FloatField(null=True, blank=True)
+    latitude = models.DecimalField(
+        max_digits=10, decimal_places=7, null=True, blank=True,
+        validators=[MinValueValidator(-90), MaxValueValidator(90)],
+    )
+    longitude = models.DecimalField(
+        max_digits=10, decimal_places=7, null=True, blank=True,
+        validators=[MinValueValidator(-180), MaxValueValidator(180)],
+    )
+    foto = models.ImageField(upload_to="espacos/", blank=True)
     acessivel = models.BooleanField(default=False)
     observacoes = models.TextField(blank=True)
     ponto_acesso = models.ForeignKey(
         "Ponto",
-        on_delete=models.SET_NULL,
+        on_delete=models.RESTRICT,
         related_name="espacos_atendidos",
         null=True,
         blank=True,
@@ -97,6 +119,8 @@ class Espaco(models.Model):
 
     def clean(self):
         super().clean()
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValidationError("Preencha a latitude e a longitude juntas.")
         if self.ponto_acesso_id and not Ponto.objects.filter(
             pk=self.ponto_acesso_id, andar_id=self.andar_id,
         ).exists():
@@ -133,16 +157,26 @@ class Ponto(models.Model):
         db_column="id_tipo_ponto",
     )
     nome = models.CharField(max_length=150)
-    posicao_x = models.FloatField()
-    posicao_y = models.FloatField()
+    posicao_x = models.FloatField(null=True, blank=True)
+    posicao_y = models.FloatField(null=True, blank=True)
     descricao = models.TextField(blank=True)
 
     def __str__(self):
         return f"{self.nome} — {self.andar}"
 
+    def clean(self):
+        super().clean()
+        if (
+            self.pk and Ponto.objects.filter(pk=self.pk).exclude(andar_id=self.andar_id).exists()
+            and (self.conexoes_de_saida.exists() or self.conexoes_de_chegada.exists()
+                 or self.espacos_atendidos.exists() or hasattr(self, "acesso_externo"))
+        ):
+            raise ValidationError({"andar": "Desvincule os espaços, conexões e acessos antes de mudar o andar."})
+
 
 class Conexao(models.Model):
     class Tipo(models.TextChoices):
+        A_CONFIRMAR = "a_confirmar", "A confirmar"
         CORREDOR = "corredor", "Corredor"
         PASSAGEM = "passagem", "Passagem"
         ESCADA = "escada", "Escada"
@@ -159,7 +193,13 @@ class Conexao(models.Model):
         "nome do trecho", max_length=150, blank=True,
         help_text="Identifique o trecho, por exemplo Corredor leste ou Elevador B.",
     )
-    distancia_m = models.PositiveIntegerField("distância em metros", validators=[MinValueValidator(1)])
+    distancia_m = models.FloatField(
+        "distância em metros", null=True, blank=True, validators=[MinValueValidator(0.01)],
+    )
+    observacoes = models.TextField("observações", blank=True)
+    validada = models.BooleanField(
+        default=True, help_text="Marque após confirmar o trajeto, a distância e o tipo do trecho.",
+    )
     bidirecional = models.BooleanField(
         default=True,
         help_text="Quando desmarcado, o trecho só pode ser percorrido da origem ao destino.",
@@ -174,7 +214,18 @@ class Conexao(models.Model):
         verbose_name_plural = "conexões internas"
         constraints = [
             models.CheckConstraint(condition=~Q(origem=F("destino")), name="conexao_pontos_distintos"),
-            models.CheckConstraint(condition=Q(distancia_m__gt=0), name="conexao_distancia_positiva"),
+            models.CheckConstraint(
+                condition=Q(distancia_m__gt=0) | Q(distancia_m__isnull=True),
+                name="conexao_distancia_positiva",
+            ),
+            models.CheckConstraint(
+                condition=Q(validada=False) | (Q(distancia_m__isnull=False) & ~Q(tipo="a_confirmar")),
+                name="conexao_validada_tem_distancia_e_tipo",
+            ),
+            models.CheckConstraint(
+                condition=Q(acessibilidade_verificada=False) | Q(validada=True),
+                name="conexao_acessivel_requer_validacao",
+            ),
             models.CheckConstraint(
                 condition=~Q(tipo="escada", acessibilidade_verificada=True),
                 name="conexao_escada_sem_acessibilidade",
@@ -186,8 +237,12 @@ class Conexao(models.Model):
 
     def clean(self):
         super().clean()
+        if self.validada and (not self.distancia_m or self.tipo == self.Tipo.A_CONFIRMAR):
+            raise ValidationError({"validada": "Informe a distância medida e o tipo antes de validar."})
         if self.tipo == self.Tipo.ESCADA and self.acessibilidade_verificada:
             raise ValidationError({"acessibilidade_verificada": "Uma escada não é um trecho sem degraus."})
+        if self.acessibilidade_verificada and not self.validada:
+            raise ValidationError({"acessibilidade_verificada": "Valide o trecho antes de marcar a acessibilidade."})
         if not self.origem_id or not self.destino_id:
             return
 
@@ -198,28 +253,102 @@ class Conexao(models.Model):
 
         if origem.predio_id != destino.predio_id:
             raise ValidationError({"destino": "Os dois pontos devem pertencer ao mesmo prédio."})
-        if origem.pk != destino.pk and self.tipo not in self.TIPOS_ENTRE_ANDARES:
+        if origem.pk != destino.pk and self.tipo not in (*self.TIPOS_ENTRE_ANDARES, self.Tipo.A_CONFIRMAR):
             raise ValidationError({"tipo": "Use escada, elevador ou rampa para ligar andares."})
 
 
 class AcessoExterno(models.Model):
+    class Tipo(models.TextChoices):
+        ENTRADA = "entrada", "Entrada"
+        CAMINHO = "caminho", "Marco de caminho"
+
     ponto = models.OneToOneField(
         Ponto, on_delete=models.CASCADE, related_name="acesso_externo",
-        help_text="Ponto interno que corresponde à chegada do trajeto externo.",
+        null=True, blank=True,
+        help_text="Vincule um ponto interno para conectar uma entrada aos trajetos do prédio.",
     )
+    nome = models.CharField(max_length=150, blank=True)
+    tipo = models.CharField(max_length=7, choices=Tipo.choices, default=Tipo.ENTRADA)
     latitude = models.DecimalField(
-        max_digits=9, decimal_places=6, validators=[MinValueValidator(-90), MaxValueValidator(90)],
+        max_digits=10, decimal_places=7, validators=[MinValueValidator(-90), MaxValueValidator(90)],
     )
     longitude = models.DecimalField(
-        max_digits=9, decimal_places=6, validators=[MinValueValidator(-180), MaxValueValidator(180)],
+        max_digits=10, decimal_places=7, validators=[MinValueValidator(-180), MaxValueValidator(180)],
+    )
+    acessibilidade_verificada = models.BooleanField(
+        default=False, help_text="Marque após verificar as condições de passagem neste ponto.",
     )
 
     class Meta:
-        verbose_name = "acesso externo"
-        verbose_name_plural = "acessos externos"
+        verbose_name = "ponto externo"
+        verbose_name_plural = "pontos externos"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(ponto__isnull=False) | ~Q(nome=""), name="ponto_externo_identificado",
+            ),
+            models.CheckConstraint(
+                condition=Q(ponto__isnull=True) | Q(tipo="entrada"), name="ponto_externo_vinculo_entrada",
+            ),
+        ]
 
     def __str__(self):
-        return str(self.ponto)
+        return self.nome or str(self.ponto)
+
+
+def validar_geometria_externa(geometria):
+    if not isinstance(geometria, list) or any(
+        not isinstance(par, list) or len(par) != 2
+        or type(par[0]) not in (int, float) or type(par[1]) not in (int, float)
+        or not (-90 <= par[0] <= 90 and -180 <= par[1] <= 180)
+        for par in geometria
+    ):
+        raise ValidationError("Informe uma lista de pares [latitude, longitude].")
+
+
+class ConexaoExterna(models.Model):
+    class Tipo(models.TextChoices):
+        CAMINHO = "caminho", "Caminho"
+        RAMPA = "rampa", "Rampa"
+        ESCADA = "escada", "Escada"
+
+    origem = models.ForeignKey(AcessoExterno, on_delete=models.CASCADE, related_name="conexoes_de_saida")
+    destino = models.ForeignKey(AcessoExterno, on_delete=models.CASCADE, related_name="conexoes_de_chegada")
+    nome = models.CharField(max_length=150)
+    tipo = models.CharField(max_length=7, choices=Tipo.choices, default=Tipo.CAMINHO)
+    distancia_m = models.FloatField("distância medida em metros", validators=[MinValueValidator(0.01)])
+    geometria = models.JSONField(
+        default=list, blank=True, validators=[validar_geometria_externa],
+        help_text="Pares [latitude, longitude] das curvas do caminho, da origem ao destino. Use [] para um trecho reto.",
+    )
+    bidirecional = models.BooleanField(default=True)
+    validada = models.BooleanField(default=False, help_text="Marque após conferir o caminho e a geometria no local.")
+    acessibilidade_verificada = models.BooleanField(
+        default=False, help_text="Marque após verificar que todo o caminho é acessível e sem degraus.",
+    )
+
+    class Meta:
+        verbose_name = "conexão externa"
+        verbose_name_plural = "conexões externas"
+        constraints = [
+            models.CheckConstraint(condition=~Q(origem=F("destino")), name="conexao_externa_pontos_distintos"),
+            models.CheckConstraint(condition=Q(distancia_m__gt=0), name="conexao_externa_distancia_positiva"),
+            models.CheckConstraint(
+                condition=Q(acessibilidade_verificada=False) | Q(validada=True),
+                name="conexao_externa_acessivel_validada",
+            ),
+            models.CheckConstraint(
+                condition=~Q(tipo="escada", acessibilidade_verificada=True),
+                name="conexao_externa_escada_sem_acessibilidade",
+            ),
+        ]
+
+    def __str__(self):
+        return self.nome
+
+    def clean(self):
+        super().clean()
+        if self.acessibilidade_verificada and self.tipo == self.Tipo.ESCADA:
+            raise ValidationError({"acessibilidade_verificada": "Uma escada não é um trecho sem degraus."})
 
 
 class Administrador(models.Model):

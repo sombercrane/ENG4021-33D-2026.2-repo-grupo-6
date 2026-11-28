@@ -11,7 +11,7 @@
     {% elif not trechos %}
     <p>Você já está no ponto de acesso a {{ destino.nome }} ({{ destino.andar.nome }}).</p>
     {% else %}
-    <p>{{ distancia_m }} m de percurso interno.</p>
+    <p>{{ distancia_m|floatformat:"-2" }} m de percurso interno.</p>
     <ol class="rota-etapas">
         <li>
             <strong>Início em {{ origem.nome }}</strong>
@@ -25,7 +25,7 @@
             {% else %}
             <span>{{ trecho.destino.andar.nome }}</span>
             {% endif %}
-            <p>Siga até {{ trecho.destino.nome }} · {{ trecho.conexao.distancia_m }} m</p>
+            <p>Siga até {{ trecho.destino.nome }} · {{ trecho.conexao.distancia_m|floatformat:"-2" }} m</p>
         </li>
         {% endfor %}
         <li>
@@ -33,6 +33,10 @@
             <span>{{ destino.andar.nome }}</span>
         </li>
     </ol>
+    {% endif %}
+    {% if plantas_do_percurso %}
+    <div data-plantas="rota-plantas-dados"></div>
+    {{ plantas_do_percurso|json_script:"rota-plantas-dados" }}
     {% endif %}
 </section>
 {% endif %}

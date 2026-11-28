@@ -5,6 +5,22 @@ import django.db.models.deletion
 from django.db import migrations, models
 
 
+def separar_conexoes_legadas(apps, schema_editor):
+    connection = schema_editor.connection
+    tabela = "dados_conexao"
+    if tabela in connection.introspection.table_names():
+        with connection.cursor() as cursor:
+            colunas = connection.introspection.get_table_description(cursor, tabela)
+        if any(coluna.name == "id_conexao" for coluna in colunas):
+            schema_editor.execute("ALTER TABLE dados_conexao RENAME TO dados_conexao_legada")
+
+
+def restaurar_conexoes_legadas(apps, schema_editor):
+    tabelas = schema_editor.connection.introspection.table_names()
+    if "dados_conexao_legada" in tabelas:
+        schema_editor.execute("ALTER TABLE dados_conexao_legada RENAME TO dados_conexao")
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -12,6 +28,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        migrations.RunPython(separar_conexoes_legadas, restaurar_conexoes_legadas),
         migrations.AddField(
             model_name='espaco',
             name='ponto_acesso',

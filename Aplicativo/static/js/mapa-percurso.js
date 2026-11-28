@@ -1,0 +1,130 @@
+(() => {
+    const titulos = {
+        interno: 'Percurso interno',
+        saida: 'Saída do prédio de origem',
+        externo: 'Percurso externo',
+        entrada: 'Percurso no prédio de destino',
+    };
+    const numeros = new Intl.NumberFormat('pt-BR', {maximumFractionDigits: 1});
+    const corExterna = getComputedStyle(document.documentElement).getPropertyValue('--rota-externa').trim();
+    let bibliotecaGoogle;
+
+    function elemento(tag, texto, classe) {
+        const no = document.createElement(tag);
+        if (texto) no.textContent = texto;
+        if (classe) no.className = classe;
+        return no;
+    }
+
+    function medidas(distancia, segundos) {
+        const metros = distancia >= 1000 ? numeros.format(distancia / 1000) + ' km' : numeros.format(distancia) + ' m';
+        if (segundos == null) return metros;
+        const tempo = segundos > 0 && segundos < 60 ? 'menos de 1 min' : Math.ceil(segundos / 60) + ' min';
+        return metros + ' · ' + tempo;
+    }
+
+    function apresentar(container, plano, selecionarPlantas) {
+        container.replaceChildren();
+        if (plano.estado === 'ok') {
+            container.append(elemento('strong', medidas(plano.distancia_m, plano.duracao_segundos) + ' estimados'));
+        }
+        for (const etapa of plano.etapas) {
+            const cartao = elemento('article', '', 'mapa-etapa mapa-etapa--' + etapa.tipo);
+            const orientacaoDeChegada = etapa.tipo === 'entrada' && etapa.erro;
+            const titulo = orientacaoDeChegada && etapa.orientacao ? 'Orientação no prédio' : titulos[etapa.tipo];
+            const locais = orientacaoDeChegada ? etapa.destino : etapa.origem + ' → ' + etapa.destino;
+            cartao.append(
+                elemento('h3', titulo),
+                elemento('p', locais, 'mapa-nota'),
+            );
+            if (etapa.erro) {
+                if (etapa.orientacao) {
+                    cartao.append(elemento('p', etapa.orientacao));
+                    if (etapa.fonte_orientacao?.startsWith('https://')) {
+                        const fonte = elemento('a', 'Ver orientação institucional', 'mapa-nota');
+                        fonte.href = etapa.fonte_orientacao;
+                        fonte.target = '_blank';
+                        fonte.rel = 'noopener noreferrer';
+                        cartao.append(fonte);
+                    }
+                }
+                cartao.append(elemento('p', etapa.erro, etapa.orientacao ? 'mapa-nota' : ''));
+            } else {
+                cartao.append(elemento('p', medidas(etapa.distancia_m, etapa.duracao_segundos)));
+                if (etapa.aviso) cartao.append(elemento('p', etapa.aviso, 'mapa-nota'));
+                if (etapa.provedor === 'openstreetmap') {
+                    cartao.append(elemento('p', 'Caminhos mapeados no OpenStreetMap', 'mapa-nota'));
+                }
+                if (etapa.provedor === 'google') {
+                    const atribuicao = elemento('p', 'Google Maps', 'mapa-nota');
+                    atribuicao.translate = false;
+                    cartao.append(atribuicao, elemento('p', 'O trajeto a pé pode incluir vias sem calçada ou passagem de pedestres.', 'mapa-nota'));
+                }
+                if (etapa.instrucoes.length) {
+                    const detalhes = elemento('details');
+                    detalhes.open = etapa.tipo !== 'externo';
+                    const lista = elemento('ol');
+                    for (const instrucao of etapa.instrucoes) lista.append(elemento('li', instrucao));
+                    detalhes.append(elemento('summary', 'Instruções'), lista);
+                    cartao.append(detalhes);
+                }
+            }
+            if (etapa.andares?.length) {
+                const rotulo = etapa.erro ? 'Ver planta do andar' : 'Visualizar percurso por andar';
+                const ver = elemento('button', rotulo, 'botao botao-secundario');
+                ver.type = 'button';
+                ver.addEventListener('click', () => selecionarPlantas(etapa));
+                cartao.append(ver);
+            }
+            container.append(cartao);
+        }
+    }
+
+    function carregarGoogle(chave) {
+        if (window.google?.maps?.Map) return Promise.resolve(window.google.maps);
+        if (bibliotecaGoogle) return bibliotecaGoogle;
+        bibliotecaGoogle = new Promise((resolver, rejeitar) => {
+            const script = document.createElement('script');
+            const url = new URL('https://maps.googleapis.com/maps/api/js');
+            url.search = new URLSearchParams({
+                key: chave, loading: 'async', callback: 'localizaPucGooglePronto', language: 'pt-BR',
+            });
+            const timeout = setTimeout(falha, 10000);
+            function falha() {
+                clearTimeout(timeout);
+                script.remove();
+                rejeitar(new Error('Google Maps indisponível'));
+            }
+            window.localizaPucGooglePronto = () => {
+                clearTimeout(timeout);
+                resolver(window.google.maps);
+            };
+            script.src = url;
+            script.onerror = falha;
+            document.head.append(script);
+        }).catch((erro) => {
+            bibliotecaGoogle = null;
+            throw erro;
+        });
+        return bibliotecaGoogle;
+    }
+
+    function desenharGoogle(api, container, caminho, coordenadasDestino) {
+        container.replaceChildren();
+        const pontos = caminho.map(([lat, lng]) => ({lat, lng}));
+        const mapa = new api.Map(container, {
+            center: pontos[0], zoom: 17, streetViewControl: false, mapTypeControl: false, fullscreenControl: false,
+        });
+        const limites = new api.LatLngBounds();
+        for (const ponto of pontos) limites.extend(ponto);
+        const destino = coordenadasDestino
+            ? {lat: coordenadasDestino[0], lng: coordenadasDestino[1]}
+            : pontos.at(-1);
+        limites.extend(destino);
+        mapa.fitBounds(limites, 28);
+        new api.Polyline({map: mapa, path: pontos, strokeColor: corExterna, strokeWeight: 5});
+        new api.Circle({map: mapa, center: destino, radius: 5, fillColor: '#b72b3f', fillOpacity: 1, strokeColor: '#fff'});
+    }
+
+    window.LocalizaPercurso = {apresentar, medidas, carregarGoogle, desenharGoogle, corExterna};
+})();

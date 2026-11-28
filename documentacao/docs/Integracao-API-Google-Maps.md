@@ -1,31 +1,23 @@
-# Integração com API externa — Google Maps
+# Integração com o Google Routes
 
-## O que é
+O mapa do campus usa Leaflet e OpenStreetMap. O Google Routes calcula trechos convencionais a pé entre as coordenadas da origem e da chegada. O painel do Localiza PUC reúne os trechos e as instruções.
 
-O LocalizaPUC vai integrar a Google Maps JavaScript API para substituir a imagem estática do mapa do campus (tela "Mapa") por um mapa interativo real, com marcadores clicáveis indicando a localização de cada prédio cadastrado.
+## Configuração do serviço de rotas
 
-## Por que essa API
+Ative a Routes API no projeto Google Cloud e configure `GOOGLE_ROUTES_API_KEY` no ambiente do Django. Restrinja a chave à Routes API. No PowerShell, use o mesmo ambiente para configurar a chave e iniciar `manage.py runserver`. [Documentação da Routes API](https://developers.google.com/maps/documentation/routes/compute_route_directions)
 
-* É gratuita até um volume alto de uso (crédito mensal da Google Cloud), suficiente para um projeto acadêmico.
-* Tem suporte nativo a marcadores, janelas de informação (info windows) e zoom/arraste, sem precisar implementar nada disso do zero.
-* É a referência mais usada do mercado para esse tipo de funcionalidade, o que facilita encontrar documentação e exemplos.
+Para desenhar o percurso do Google no navegador, ative a Maps JavaScript API e defina também `GOOGLE_MAPS_BROWSER_KEY`. Use uma chave distinta, restrita aos domínios autorizados e à Maps JavaScript API. A visualização da geometria do Google usa o mapa do próprio provedor na tela do Localiza PUC. Com apenas a chave de servidor, o painel mostra as instruções e as estimativas. Na publicação, disponibilize os termos de uso e a política de privacidade do serviço. [Requisitos de exibição e atribuição do Google Maps](https://developers.google.com/maps/documentation/routes/policies)
 
-## O que muda no sistema
+## Calcular e cadastrar percursos
 
-* Modelo Predio: ganha dois campos novos, latitude e longitude (tipo DecimalField), para guardar a posição real de cada prédio no mapa.
-* Banco de dados: migração do Django para adicionar essas duas colunas.
-* Admin do Django: os campos de latitude/longitude ficam visíveis e editáveis no cadastro de cada prédio.
-* View mapa: passa a buscar todos os Predio cadastrados e enviá-los para o template, em vez de só renderizar uma página estática.
-* Template Mapa-HTML.html: a tag img do mapa estático é trocada pelo script da Google Maps JavaScript API, que desenha o mapa e cria um marcador para cada prédio (usando nome e sigla no texto do marcador).
+No mapa, escolha um destino e uma origem. O cálculo começa assim que os dois estiverem definidos. Se o Google Routes estiver configurado, o Django consulta a Routes API no modo `WALK` e recebe distância, duração, instruções e geometria em latitude e longitude.
 
-## Como a chave de API é tratada
+A malha local cobre caminhos mapeados na região da PUC-Rio. O sistema busca segmentos a até 30 m da origem e de um acesso cadastrado. Para uma chegada baseada na referência aproximada de um prédio, o limite de busca é de 35 m. A linha acompanha a via mapeada, e o painel indica o afastamento entre o fim do traçado e a referência do prédio.
 
-A chave da Google Maps API não é commitada no repositório. Ela fica guardada numa variável de ambiente (GOOGLE_MAPS_API_KEY), lida pelo settings.py do Django e passada para o template na hora de renderizar a página. Cada pessoa que for rodar o projeto localmente precisa:
+O extrato de 27 de novembro de 2026 fica em `Aplicativo/dados/geografia/osm-caminhos-puc.json`. A extração exclui vias incompatíveis com a caminhada e restrições explícitas de acesso. As coordenadas e as conexões desse arquivo são dados dos colaboradores do OpenStreetMap, licenciados sob ODbL 1.0. [Fonte dos dados](https://api.openstreetmap.org/api/0.6/map.json?bbox=-43.2356,-22.9819,-43.2299,-22.9763) · [Licença ODbL](https://opendatacommons.org/licenses/odbl/1-0/)
 
-* Criar uma chave própria no Google Cloud Console (console.cloud.google.com/google/maps-apis), ativando a "Maps JavaScript API".
-* Criar um arquivo .env local (fora do controle de versão) com a linha GOOGLE_MAPS_API_KEY=sua-chave-aqui
-* O .env já está (ou deve estar) listado no .gitignore, para garantir que a chave de ninguém vá parar no GitHub por engano.
+O mapa usa o contorno do RDC mapeado no OpenStreetMap como referência. Para as salas do térreo e do subsolo, o painel mostra a orientação e a planta publicadas pelo RDC. O traçado interno detalhado depende da validação das conexões dentro do prédio. [Contorno do RDC](https://www.openstreetmap.org/way/294270217) · [Orientações e plantas do laboratório do RDC](https://www.rdc.puc-rio.br/laboratorio/)
 
-## Coordenadas iniciais
+Cadastre um **Ponto externo** com coordenadas para cada entrada usada pelos percursos de um prédio e vincule o ponto interno correspondente. Se o Google iniciar ou terminar o percurso a mais de 30 m do acesso selecionado, o roteiro identifica a lacuna. Quando a malha cadastrada cobre o trajeto, o sistema pode usá-la para completar a rota.
 
-As coordenadas dos prédios já cadastrados (Kennedy, IAG, Leme, RDC etc.) serão preenchidas manualmente com a localização real de cada prédio no campus da PUC-Rio (Gávea, Rio de Janeiro), usando o Google Maps como referência para pegar latitude/longitude.
+O modo **Rota acessível** calcula o trecho ao ar livre pela malha verificada do campus. Uma origem GPS fora dos marcos cadastrados pode ser substituída pela seleção manual de uma entrada. Registre as condições de acessibilidade dos acessos, das conexões externas e das conexões internas no Django Admin.

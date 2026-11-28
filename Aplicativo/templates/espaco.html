@@ -13,8 +13,9 @@
         <a href="{% url 'mapa' %}" class="espaco-voltar">← Voltar ao mapa</a>
         <a href="{% url 'detalhe_predio' espaco.andar.predio_id %}?andar={{ espaco.andar_id }}"
            class="link-voltar">Ver andar</a>
+        <a href="{% url 'mapa' %}?destino=espaco-{{ espaco.pk }}" class="link-voltar">Traçar rota no mapa</a>
         <a href="{% url 'rota_predio' espaco.andar.predio_id %}?destino=espaco-{{ espaco.pk }}"
-           class="link-voltar">Traçar rota</a>
+           class="link-voltar">Trajeto interno</a>
     </nav>
 
     <div class="espaco-cabecalho">
@@ -22,6 +23,9 @@
         <h1 id="nome-espaco">{{ espaco.nome }}</h1>
         <p class="espaco-codigo">Código: <strong>{{ espaco.codigo }}</strong></p>
     </div>
+    {% if espaco.foto %}
+    <img class="espaco-foto" src="{{ espaco.foto.url }}" alt="Foto de {{ espaco.nome }}">
+    {% endif %}
 
     <section aria-labelledby="titulo-localizacao">
         <h2 id="titulo-localizacao">Localização e acesso</h2>
@@ -36,7 +40,7 @@
             </div>
             <div>
                 <dt>Acessibilidade</dt>
-                <dd>{{ espaco.acessivel|yesno:"Sim,Não" }}</dd>
+                <dd>{{ espaco.acessivel|yesno:"Verificada,Sem confirmação cadastrada" }}</dd>
             </div>
         </dl>
 

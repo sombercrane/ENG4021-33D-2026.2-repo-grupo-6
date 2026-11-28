@@ -7,7 +7,7 @@ from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from .models import AcessoExterno, Andar, Conexao, Espaco, Ponto, Predio, TipoEspaco, TipoPonto
-from .rotas_externas import RotaExterna, RotaExternaIndisponivel, calcular_rota_externa
+from .rotas_externas import RotaExterna, RotaExternaIndisponivel, calcular_rota_externa, decodificar_polilinha
 
 
 class GoogleRoutesTests(SimpleTestCase):
@@ -25,12 +25,23 @@ class GoogleRoutesTests(SimpleTestCase):
             }],
         }).encode())
         resultado = calcular_rota_externa((-22.978, -43.232), (-22.9791, -43.2321))
-        self.assertEqual(resultado, RotaExterna(265, 3, (-22.979, -43.232), ("Siga em frente",)))
+        self.assertEqual(resultado, RotaExterna(
+            265, 3, (-22.979, -43.232), ("Siga em frente",), duracao_segundos=170,
+        ))
         requisicao = abrir.call_args.args[0]
         corpo = json.loads(requisicao.data)
         self.assertEqual(corpo["travelMode"], "WALK")
         self.assertEqual(corpo["destination"]["location"]["latLng"]["latitude"], -22.9791)
         self.assertIn("routes.legs.endLocation", requisicao.get_header("X-goog-fieldmask"))
+        self.assertIn("routes.polyline.encodedPolyline", requisicao.get_header("X-goog-fieldmask"))
+
+    def test_decodifica_geometria_e_rejeita_polinilinha_incompleta(self):
+        self.assertEqual(
+            decodificar_polilinha("_p~iF~ps|U_ulLnnqC_mqNvxq`@"),
+            ((38.5, -120.2), (40.7, -120.95), (43.252, -126.453)),
+        )
+        with self.assertRaises(ValueError):
+            decodificar_polilinha("_")
 
     @override_settings(GOOGLE_ROUTES_API_KEY="")
     @patch("dados.rotas_externas.urlopen")
@@ -83,10 +94,10 @@ class IntegracaoRotaExternaTests(TestCase):
     def test_abre_do_mapa_sem_consultar_o_provedor(self, calcular):
         cliente = Client(enforce_csrf_checks=True)
         mapa = cliente.get(reverse("mapa"))
-        self.assertContains(mapa, "data-rota-externa")
-        predio = mapa.context["predios_mapa"][0]
+        self.assertContains(mapa, 'data-roteiro-url="/api/roteiro/"')
+        predio = next(item for item in mapa.context["predios_mapa"] if item["url_rota_externa"] == self.url)
         self.assertEqual(predio["url_rota_externa"], self.url)
-        self.assertIn(self.selecao["destino"], {local["destino"] for local in predio["locais"]})
+        self.assertIn(self.selecao["destino"], {local.get("destino") for local in predio["locais"]})
         resposta = cliente.post(self.url, {**self.selecao, "csrfmiddlewaretoken": cliente.cookies["csrftoken"].value})
         self.assertEqual(resposta.context["formulario"]["destino"].value(), self.selecao["destino"])
         self.assertFalse(resposta.context["formulario"].is_bound)

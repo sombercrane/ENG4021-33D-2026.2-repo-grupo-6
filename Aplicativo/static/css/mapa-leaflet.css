@@ -1,7 +1,21 @@
 .mapa-leaflet {
     width: 100%;
-    height: clamp(300px, 58vh, 560px);
+    height: clamp(290px, 55vh, 620px);
     border-radius: 12px;
+    background: var(--verde-claro);
+    border: 1px solid var(--borda);
+    box-sizing: border-box;
+}
+
+.mapa-leaflet .leaflet-popup-content-wrapper,
+.mapa-leaflet .leaflet-popup-tip {
+    background: var(--fundo-painel);
+}
+
+@media (min-width: 840px) {
+    .mapa-leaflet {
+        height: clamp(390px, 71vh, 780px);
+    }
 }
 
 .mapa-fallback {
@@ -21,12 +35,21 @@
 .mapa-marcador--banheiro { --cor-pin: #ad4a00; }
 .mapa-marcador--auditorio { --cor-pin: #6d3a97; }
 .mapa-marcador--sala { --cor-pin: #205c91; }
-.mapa-marcador--laboratorio { --cor-pin: #12646a; }
+.mapa-marcador--laboratorio { --cor-pin: #1d6646; }
 .mapa-marcador--biblioteca { --cor-pin: #695129; }
 .mapa-marcador--restaurante { --cor-pin: #973747; }
-.mapa-marcador--entrada { --cor-pin: #345949; }
+.mapa-marcador--entrada { --cor-pin: #47566a; }
 .mapa-marcador--elevador { --cor-pin: #485d9e; }
 .mapa-marcador--escada { --cor-pin: #775139; }
+.mapa-marcador--rampa { --cor-pin: #2c557b; }
+.mapa-marcador--outro { --cor-pin: #53635b; }
+.mapa-marcador--origem { --cor-pin: #116348; }
+.mapa-marcador--destino { --cor-pin: #aa2438; }
+.mapa-marcador--gps { --cor-pin: #1766b6; }
+
+.mapa-leaflet.marcando-origem {
+    cursor: crosshair;
+}
 
 .mapa-pin {
     display: grid;
@@ -63,7 +86,7 @@
     font-size: 1rem;
 }
 
-.mapa-local dl {
+.mapa-local dl > div {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     gap: 4px 10px;
@@ -89,17 +112,13 @@
     margin-top: 4px;
 }
 
-.mapa-local-acoes {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 12px;
-    margin-top: 12px;
+.mapa-local-foto {
+    width: 100%;
+    max-height: 140px;
+    object-fit: contain;
+    border-radius: 6px;
 }
 
-.mapa-local-rota {
-    margin-top: 8px;
-}
-
-.mapa-local-rota .botao {
-    padding: 6px 10px;
+.mapa-local .mapa-acoes .botao {
+    padding: 5px 8px;
 }

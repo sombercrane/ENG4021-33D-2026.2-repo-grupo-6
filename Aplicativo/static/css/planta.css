@@ -1,0 +1,48 @@
+.planta-figura {
+    position: relative;
+    overflow: hidden;
+    margin: 8px 0;
+    border: 1px solid var(--borda);
+    border-radius: 8px;
+}
+
+.planta-figura img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.planta-figura canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.planta-marcador {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    box-sizing: border-box;
+    translate: -50% -50%;
+    background: #355a94;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px #23394c;
+}
+
+.planta-marcador--origem { background: var(--verde-puc); }
+.planta-marcador--destino { background: #b72b3f; }
+.planta-marcador--transicao { background: var(--rota-externa); }
+
+.planta-rotulos {
+    margin: 8px 0;
+    padding-inline-start: 22px;
+    font-size: .9rem;
+}
+
+.planta-nota {
+    color: var(--texto-secundario);
+    font-size: .9rem;
+}

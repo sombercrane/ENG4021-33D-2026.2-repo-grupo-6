@@ -1,31 +1,17 @@
-{% load static %}
-<!DOCTYPE html>
-<html lang="pt-br">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login</title>
-    <link rel="stylesheet" href="{% static 'css/auth.css' %}">
-    <link rel="stylesheet" href="{% static 'css/responsivo.css' %}">
-</head>
-<body class="tela-auth">
-    <main class="container">
-        <h1>Entrar</h1>
-        <p>Faça login para acessar a plataforma.</p>
+{% extends "conta/base.html" %}
 
-        <form method="POST">
-            {% csrf_token %}
+{% block titulo %}Entrar | Localiza PUC{% endblock %}
+{% block titulo_conta %}Entrar{% endblock %}
 
-            {{ formulario.as_p }}
-
-            <button type="submit">Entrar</button>
-        </form>
-
-        <p>Ainda não possui uma conta?
-            <a href="{% url 'cadastro' %}">Cadastre-se</a>
-        </p>
-
-        <a href="{% url 'home' %}">Voltar para o início</a>
-    </main>
-</body>
-</html>
+{% block conteudo_conta %}
+{% block aviso_login %}{% endblock %}
+<form class="conta-form" method="post">
+    {% csrf_token %}
+    {{ form.as_div }}
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    <button type="submit" class="botao">Entrar</button>
+</form>
+{% block rodape_login %}
+<p class="conta-rodape">Primeira vez no Localiza PUC? <a href="{% url 'cadastro' %}">Criar conta</a></p>
+{% endblock %}
+{% endblock %}

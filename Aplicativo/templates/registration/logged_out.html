@@ -1,0 +1,15 @@
+{% extends "conta/base.html" %}
+
+{% block titulo %}Sessão encerrada | Localiza PUC{% endblock %}
+{% block titulo_conta %}Sessão encerrada{% endblock %}
+
+{% block conteudo_conta %}
+<div class="conta-acoes">
+    <a class="botao" href="{% url 'mapa' %}">Voltar ao mapa</a>
+    {% if request.resolver_match.namespace == "admin" %}
+    <a class="botao botao-secundario" href="{% url 'admin:login' %}">Entrar novamente</a>
+    {% else %}
+    <a class="botao botao-secundario" href="{% url 'login' %}">Entrar novamente</a>
+    {% endif %}
+</div>
+{% endblock %}

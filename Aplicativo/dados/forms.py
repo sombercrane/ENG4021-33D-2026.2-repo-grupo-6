@@ -1,14 +1,31 @@
 from django import forms
 
 from .models import AcessoExterno, Andar, Aula, Espaco, Ponto, Predio
+from .roteiro import OrigemMapa, local_por_chave
 
 CATEGORIAS = [
     ("todos", "Todos"),
+    ("predio", "Prédios"),
     ("sala", "Salas"),
     ("laboratorio", "Laboratórios"),
     ("auditorio", "Auditórios"),
-    ("predio", "Prédios"),
+    ("banheiro", "Banheiros"),
+    ("biblioteca", "Bibliotecas"),
+    ("restaurante", "Alimentação"),
+    ("entrada", "Entradas"),
+    ("elevador", "Elevadores"),
+    ("escada", "Escadas"),
+    ("rampa", "Rampas"),
+    ("outro", "Outros espaços"),
 ]
+
+CATEGORIAS_PROXIMAS = (
+    ("banheiro", "Banheiro"),
+    ("banheiro-acessivel", "Banheiro acessível"),
+    ("elevador", "Elevador"),
+    ("entrada", "Entrada"),
+    ("restaurante", "Alimentação"),
+)
 
 
 class PesquisaForm(forms.Form):
@@ -18,7 +35,7 @@ class PesquisaForm(forms.Form):
         label="Pesquisar",
         widget=forms.TextInput(attrs={
             "placeholder":
-                "Buscar sala, prédio ou código",
+                "Nome ou código do local",
             "class": "campo-busca",
         }),
     )
@@ -31,15 +48,19 @@ class PesquisaForm(forms.Form):
     def clean_busca(self):
         busca = self.cleaned_data["busca"]
         busca = busca.strip()
-        if busca and len(busca) < 2:
-            raise forms.ValidationError(
-                "Digite pelo menos 2 letras."
-            )
         return busca
 
     def clean_categoria(self):
         cat = self.cleaned_data["categoria"]
         return cat or "todos"
+
+
+class SeletorDeAndar(forms.Select):
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        opcao = super().create_option(name, value, label, selected, index, subindex, attrs)
+        if value:
+            opcao["attrs"]["data-predio"] = value.instance.predio_id
+        return opcao
 
 
 class PesquisaMapaForm(PesquisaForm):
@@ -57,6 +78,7 @@ class PesquisaMapaForm(PesquisaForm):
         required=False,
         empty_label="Todos os andares",
         label="Andar",
+        widget=SeletorDeAndar,
     )
 
     def __init__(self, *args, **kwargs):
@@ -75,11 +97,13 @@ class PesquisaMapaForm(PesquisaForm):
             .order_by("predio__nome", "numero")
         )
 
-
-PesquisaEspacoForm = PesquisaForm
-PesquisaAuditorioForm = PesquisaForm
-PesquisaPredioForm = PesquisaForm
-PesquisaLaboratorioForm = PesquisaForm
+    def clean(self):
+        dados = super().clean()
+        predio = dados.get("predio")
+        andar = dados.get("andar")
+        if predio and andar and andar.predio_id != predio.pk:
+            self.add_error("andar", "Escolha um andar do prédio selecionado.")
+        return dados
 
 
 class AulaForm(forms.ModelForm):
@@ -235,3 +259,45 @@ class RotaExternaForm(DestinoRotaForm):
         else:
             campo.required = False
             campo.empty_label = "Referência do prédio"
+
+
+class OrigemRotaMapaForm(forms.Form):
+    origem = forms.CharField(max_length=32)
+    origem_latitude = forms.FloatField(min_value=-90, max_value=90, required=False)
+    origem_longitude = forms.FloatField(min_value=-180, max_value=180, required=False)
+    acessivel = forms.BooleanField(required=False)
+
+    def clean_origem(self):
+        chave = self.cleaned_data["origem"]
+        if chave in ("gps", "mapa"):
+            return chave
+        local = local_por_chave(chave)
+        if local is None:
+            raise forms.ValidationError("Selecione uma origem cadastrada.")
+        return local
+
+    def clean(self):
+        dados = super().clean()
+        tipo = dados.get("origem")
+        if tipo in ("gps", "mapa"):
+            latitude, longitude = dados.get("origem_latitude"), dados.get("origem_longitude")
+            if latitude is None or longitude is None:
+                self.add_error("origem", "Informe as coordenadas da origem selecionada.")
+            else:
+                nome = "Minha localização" if tipo == "gps" else "Ponto marcado no mapa"
+                dados["origem"] = OrigemMapa(nome, latitude, longitude)
+        return dados
+
+
+class RotaMapaForm(OrigemRotaMapaForm):
+    destino = forms.CharField(max_length=32)
+
+    def clean_destino(self):
+        local = local_por_chave(self.cleaned_data["destino"])
+        if local is None:
+            raise forms.ValidationError("Selecione um destino cadastrado.")
+        return local
+
+
+class LocaisProximosForm(OrigemRotaMapaForm):
+    categoria = forms.ChoiceField(choices=CATEGORIAS_PROXIMAS)

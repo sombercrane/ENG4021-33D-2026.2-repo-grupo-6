@@ -1,223 +1,21 @@
-from django.shortcuts import get_object_or_404, render, redirect
-from django.core.paginator import Paginator
-from django.shortcuts import get_object_or_404
-from django.urls import reverse
-from django.contrib.auth import login, authenticate, logout
-from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
 from django.contrib import messages
-from django.db.models import Q
+from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
-from .models import Aula
+from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.views import LoginView
 from django.db import transaction
-from .forms import AulaForm
-from django.shortcuts import get_object_or_404
-from .models import Predio, Espaco, Ponto
 from django.http import Http404, JsonResponse
-from .forms import (
-    PesquisaForm,
-    PesquisaEspacoForm,
-    PesquisaAuditorioForm,
-    PesquisaPredioForm,
-    PesquisaLaboratorioForm,
-    PesquisaMapaForm,
-)
+from django.shortcuts import get_object_or_404, redirect, render
 
-
-def home(request):
-    return render(request, 'home.html')
-
-
-def mapa(request):
-    predios = (
-        Predio.objects
-        .filter(latitude__range=(-90, 90), longitude__range=(-180, 180))
-        .order_by('nome')
-        .values('id_predio', 'nome', 'sigla', 'latitude', 'longitude')
-    )
-
-    predios_por_id = {}
-    for predio in predios:
-        predio_id = predio.pop('id_predio')
-        predio['locais'] = []
-        predio['url'] = reverse('detalhe_predio', kwargs={'id_predio': predio_id})
-        predio['url_rota'] = reverse('rota_predio', args=[predio_id])
-        predio['url_rota_externa'] = reverse('rota_externa_predio', args=[predio_id])
-        predios_por_id[predio_id] = predio
-
-    ids_predios = list(predios_por_id)
-
-    espacos = (
-        Espaco.objects.filter(andar__predio_id__in=ids_predios)
-        .order_by('nome')
-        .values_list('andar__predio_id', 'pk', 'nome', 'tipo__nome', 'andar__nome')
-    )
-    pontos = (
-        Ponto.objects.filter(andar__predio_id__in=ids_predios)
-        .order_by('nome')
-        .values_list('andar__predio_id', 'pk', 'nome', 'tipo_ponto__nome', 'andar__nome')
-    )
-
-    for categoria, locais in (('espaco', espacos), ('ponto', pontos)):
-        for predio_id, local_id, nome, tipo, andar in locais:
-            predios_por_id[predio_id]['locais'].append({
-                'nome': nome,
-                'tipo': tipo,
-                'andar': andar,
-                'destino': f'{categoria}-{local_id}',
-            })
-
-    return render(request, 'Mapa-HTML.html', {
-        'predios_mapa': list(predios_por_id.values()),
-        'formulario': PesquisaMapaForm(
-            request.GET or None, auto_id='mapa-%s'
-        ),
-    })
-
-def pesquisa(request):
-    predios = Predio.objects.all()
-
-    return render(request, 'pesquisa.html', {
-        'predios': predios
-    })
-
-def search(request):
-    formulario = PesquisaEspacoForm(request.GET)
-    return render(request, 'search.html', {
-        'formulario': formulario
-    })
-
-
-def predios(request):
-    formulario = PesquisaPredioForm(
-        request.GET or None
-    )
-
-    lista = Predio.objects.all().order_by('nome')
-
-    if formulario.is_valid():
-        busca = formulario.cleaned_data['busca']
-
-        if busca:
-            lista = lista.filter(
-                Q(nome__icontains=busca) |
-                Q(sigla__icontains=busca)
-            )
-
-    paginas = Paginator(lista, 5)
-    predios = paginas.get_page(
-        request.GET.get('page')
-    )
-
-    return render(request, 'pesquisa_predio.html', {
-        'formulario': formulario,
-        'predios': predios
-    })
-
+from .forms import AulaForm
+from .models import Aula, Espaco, Ponto, Predio
+from .plantas import dados_planta, marcador_planta
+from .rotas import ponto_interno
 
 
 def predio_por_sigla(request, sigla):
     predio = get_object_or_404(Predio, sigla__iexact=sigla)
     return redirect('detalhe_predio', id_predio=predio.pk)
-
-def iag(request):
-    return render(
-        request, 'HTML Tela Prédio IAG.html'
-    )
-
-
-def leme(request):
-    return render(
-        request, 'HTML Tela Prédio Leme.html'
-    )
-
-
-def laboratorios(request):
-    formulario = PesquisaLaboratorioForm(
-        request.GET or None
-    )
-
-    laboratorios = Espaco.objects.filter(
-        tipo__nome__icontains='laboratório'
-    ).select_related(
-        'andar__predio', 'tipo'
-    ).order_by('nome')
-
-    if formulario.is_valid():
-        busca = formulario.cleaned_data['busca']
-
-        if busca:
-            laboratorios = laboratorios.filter(
-                Q(nome__icontains=busca) |
-                Q(codigo__icontains=busca)
-            )
-
-    return render(
-        request, 'pesquisa_laboratorio.html', {
-            'formulario': formulario,
-            'laboratorios': laboratorios
-        }
-    )
-
-
-def kennedy(request):
-    form = PesquisaEspacoForm(request.GET or None)
-    espacos = Espaco.objects.filter(
-        andar__predio__sigla='K'
-    )
-
-    termo = (
-        form['busca'].value()
-        if form.is_bound else None
-    )
-    if termo:
-        espacos = espacos.filter(
-            Q(nome__icontains=termo)
-            | Q(codigo__icontains=termo)
-        )
-
-    return render(request, 'kennedy.html', {
-        'form': form,
-        'espacos': espacos,
-    })
-
-
-def auditorios(request):
-    return render(
-        request, 'pesquisa-auditorios.html'
-    )
-
-
-
-def laboratorio_fisica(request):
-    return render(
-        request, 'laboratorio_de_fisica.html'
-    )
-
-
-def laboratorio_design(request):
-    return render(
-        request, 'laboratorio_de_design.html'
-    )
-
-
-def pesquisa_auditorios(request):
-    form = PesquisaAuditorioForm(
-        request.GET or None
-    )
-    return render(
-        request, 'pesquisa-auditorios.html', {
-            'form': form
-        }
-    )
-
-
-def pesquisa_sala(request):
-    form = PesquisaEspacoForm(request.GET or None)
-    return render(
-        request, 'Pesquisa-Sala-HTML.html', {
-            'form': form
-        }
-    )
 
 
 def cadastro(request):
@@ -236,37 +34,15 @@ def cadastro(request):
     })
 
 
-def login_view(request):
-    if request.method == 'POST':
-        formulario = AuthenticationForm(
-            request, data=request.POST
-        )
-
-        if formulario.is_valid():
-            usuario = formulario.get_user()
-            login(request, usuario)
-            return redirect('home')
-    else:
-        formulario = AuthenticationForm()
-
-    return render(request, 'login.html', {
-        'formulario': formulario
-    })
+login_view = LoginView.as_view(template_name="login.html", next_page="home")
 
 
 def logout_view(request):
-    if request.method == 'POST':
+    if request.method == 'POST' and request.user.is_authenticated:
         logout(request)
+        messages.success(request, "Sessão encerrada.")
 
     return redirect('home')
-
-
-def auditorio_rdc(request):
-    return render(request, 'audrdc.html')
-
-
-def auditorio_kennedy(request):
-    return render(request, 'HTML aud kennedy')
 
 
 def detalhe_espaco(request, pk):
@@ -286,70 +62,6 @@ def detalhe_espaco(request, pk):
     })
 
 
-TIPOS = {
-    "sala": "sala",
-    "laboratorio": "laboratório",
-    "auditorio": "auditório",
-}
-
-
-def pesquisa(request):
-    formulario = PesquisaForm(request.GET or None)
-    pagina = None
-    categoria = "todos"
-
-    if formulario.is_valid():
-        busca = formulario.cleaned_data["busca"]
-        categoria = (
-            formulario.cleaned_data["categoria"]
-        )
-
-        if categoria == "predio":
-            lista = Predio.objects.order_by("nome")
-            if busca:
-                lista = lista.filter(
-                    Q(nome__icontains=busca)
-                    | Q(sigla__icontains=busca)
-                )
-        else:
-            lista = (
-                Espaco.objects
-                .select_related(
-                    "andar__predio", "tipo"
-                )
-                .order_by("nome")
-            )
-            tipo = TIPOS.get(categoria)
-            if tipo:
-                lista = lista.filter(
-                    tipo__nome__icontains=tipo
-                )
-            if busca:
-                lista = lista.filter(
-                    Q(nome__icontains=busca)
-                    | Q(codigo__icontains=busca)
-                    | Q(
-                        andar__predio__sigla__icontains=busca
-                    )
-                )
-
-        paginas = Paginator(lista, 5)
-        pagina = paginas.get_page(
-            request.GET.get("page")
-        )
-
-    filtros = request.GET.copy()
-    filtros.pop("page", None)
-
-    return render(request, "pesquisa.html", {
-        "formulario": formulario,
-        "pagina": pagina,
-        "categoria": categoria,
-        "filtros": filtros.urlencode(),
-        "atual": request.GET.urlencode(),
-    })
-
-
 def detalhe_predio(request, id_predio):
     predio = get_object_or_404(Predio, pk=id_predio)
     andares = list(predio.andares.order_by('numero', 'pk'))
@@ -363,9 +75,16 @@ def detalhe_predio(request, id_predio):
         andar = next((item for item in andares if item.numero == 0), andares[0])
 
     espacos = pontos = ()
+    planta = None
     if andar:
-        espacos = andar.espacos.select_related('tipo').order_by('nome', 'pk')
+        espacos = andar.espacos.select_related('tipo', 'ponto_acesso__andar').order_by('nome', 'pk')
         pontos = andar.pontos.select_related('tipo_ponto').order_by('nome', 'pk')
+        if andar.imagem_mapa:
+            planta = dados_planta(andar)
+            planta["marcadores"] = [
+                marcador_planta(local, "local", ponto=ponto_interno(local))
+                for local in (*espacos, *pontos)
+            ]
 
     return render(request, 'base_predio.html', {
         'predio': predio,
@@ -373,11 +92,9 @@ def detalhe_predio(request, id_predio):
         'andar': andar,
         'espacos': espacos,
         'pontos': pontos,
+        'planta': [planta] if planta else [],
     })
 
-
-def teste_base(request):
-    return render(request, 'teste_base.html')
 
 def dados_mapa(request):
     espacos = Espaco.objects.select_related(

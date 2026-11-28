@@ -5,6 +5,11 @@
 
 {% block css_extra %}
 <link rel="stylesheet" href="{% static 'css/predio-andares.css' %}">
+<link rel="stylesheet" href="{% static 'css/planta.css' %}">
+{% endblock %}
+
+{% block extra_head %}
+<script defer src="{% static 'js/planta.js' %}"></script>
 {% endblock %}
 
 {% block conteudo %}
@@ -14,7 +19,10 @@
     <p>{{ predio.sigla }}{% if predio.endereco %} · {{ predio.endereco }}{% endif %}</p>
     {% if predio.descricao %}<p>{{ predio.descricao }}</p>{% endif %}
     {% if andar %}
-    <p><a class="botao" href="{% url 'rota_predio' predio.pk %}">Planejar trajeto no prédio</a></p>
+    <p>
+        <a class="botao" href="{% url 'mapa' %}?destino=predio-{{ predio.pk }}">Traçar rota no mapa</a>
+        <a class="botao botao-secundario" href="{% url 'rota_predio' predio.pk %}">Planejar trajeto no prédio</a>
+    </p>
     {% endif %}
 </header>
 
@@ -37,7 +45,10 @@
     <h2 id="andar-nome">{{ andar.nome }}</h2>
     {% if andar.descricao %}<p>{{ andar.descricao }}</p>{% endif %}
     {% if andar.imagem_mapa %}
-    <img class="andar-planta" src="{{ andar.imagem_mapa.url }}" alt="Planta de {{ andar.nome }}">
+    <div data-plantas="andar-planta-dados">
+        <img class="andar-planta" src="{{ andar.imagem_mapa.url }}" alt="Planta de {{ andar.nome }}">
+    </div>
+    {{ planta|json_script:"andar-planta-dados" }}
     {% else %}
     <p>Planta indisponível para este andar.</p>
     {% endif %}
@@ -60,7 +71,7 @@
             <h3 id="andar-pontos">Pontos de interesse</h3>
             <ul class="andar-locais">
                 {% for ponto in pontos %}
-                <li>
+                <li id="ponto-{{ ponto.pk }}">
                     <a href="{% url 'rota_predio' predio.pk %}?destino=ponto-{{ ponto.pk }}">{{ ponto.nome }}</a>
                     <small>{{ ponto.tipo_ponto.nome }}</small>
                     {% if ponto.descricao %}<small>{{ ponto.descricao }}</small>{% endif %}

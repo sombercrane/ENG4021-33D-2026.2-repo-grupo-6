@@ -1,358 +1,139 @@
-{% extends 'base.html' %}
+{% extends "base.html" %}
 {% load static %}
 
-{% block titulo %}
-Mapa - LocalizaPUC
-{% endblock %}
-
-{% block body_class %}
-tela-mapa
-{% endblock %}
+{% block titulo %}Mapa | Localiza PUC{% endblock %}
+{% block body_class %}tela-mapa{% endblock %}
 
 {% block css_extra %}
-<link rel="stylesheet"
-  href="{% static 'css/Mapa-CSS.css' %}">
-<link rel="stylesheet"
-  href="{% static 'css/responsivo.css' %}">
-<link rel="stylesheet"
-  href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
-  crossorigin="anonymous">
-<link rel="stylesheet"
-  href="{% static 'css/mapa-leaflet.css' %}">
-<link rel="stylesheet"
-  href="{% static 'css/mapa-layout.css' %}">
+<link rel="stylesheet" href="{% static 'vendor/leaflet/leaflet.css' %}">
+<link rel="stylesheet" href="{% static 'css/mapa-leaflet.css' %}">
+<link rel="stylesheet" href="{% static 'css/mapa-layout.css' %}">
+<link rel="stylesheet" href="{% static 'css/planta.css' %}">
 {% endblock %}
 
 {% block extra_head %}
-<script defer
-  src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
-  crossorigin="anonymous"></script>
-<script defer
-  src="{% static 'js/mapa-leaflet.js' %}"></script>
+<script defer src="{% static 'vendor/leaflet/leaflet.js' %}"></script>
+<script defer src="{% static 'js/planta.js' %}"></script>
+<script defer src="{% static 'js/mapa-percurso.js' %}"></script>
+<script defer src="{% static 'js/mapa-leaflet.js' %}"></script>
 {% endblock %}
 
 {% block conteudo %}
-<div class="container">
-
-  <h2 class="titulo">Mapa da PUC-Rio</h2>
-  <p class="subtitulo">
-    Explore os prédios e encontre
-    seu caminho pelo campus.
-  </p>
-
-  <div class="filtros">
-    <span class="filtro">Entrada</span>
-    <span class="filtro">Elevador</span>
-    <span class="filtro">Escada</span>
-    <span class="filtro">Banheiro</span>
-  </div>
-
-  <div class="mapa-layout">
-
-    <aside class="mapa-busca"
-      aria-label="Busca">
-      <h3>Buscar no campus</h3>
-      <form method="get"
-        action="{% url 'pesquisa' %}">
-        <label for="mapa-busca">
-          Nome, código ou sigla
-        </label>
+<h1 class="mapa-titulo">Mapa da PUC-Rio</h1>
+<div id="mapa-portal" class="mapa-layout"
+     data-roteiro-url="{% url 'roteiro_mapa' %}"
+     data-proximos-url="{% url 'locais_proximos' %}">
+  <section class="mapa-busca mapa-painel" aria-label="Busca no campus">
+    <form id="mapa-filtros" method="get" action="{% url 'mapa' %}"
+          data-sugestoes-url="{% url 'sugestoes_pesquisa' %}">
+      <label class="mapa-busca-titulo" for="{{ formulario.busca.id_for_label }}">Pesquisar no campus</label>
+      <div class="mapa-busca-linha">
         {{ formulario.busca }}
-        {{ formulario.busca.errors }}
-
-        <label for="mapa-categoria">
-          Categoria
-        </label>
-        {{ formulario.categoria }}
-
-        <label for="mapa-predio">
-          Prédio
-        </label>
-        {{ formulario.predio }}
-
-        <label for="mapa-andar">
-          Andar
-        </label>
-        {{ formulario.andar }}
-
-        <button type="submit" class="botao">
-          Buscar
-        </button>
-      </form>
-    </aside>
-
-    <div class="mapa-coluna">
-
-      <section class="mapa-localizacao"
-        aria-label="Sua localização">
-        <button id="localizacao-botao"
-          type="button" class="botao">
-          Usar minha localização
-        </button>
-        <p id="localizacao-aviso"
-          role="status" aria-live="polite"></p>
-
-        <div id="entrada-referencia" hidden>
-          <label for="entrada-select">
-            Estou na entrada…
-          </label>
-          <select id="entrada-select" class="campo">
-            <option value="">Escolha uma entrada</option>
-          </select>
-          <p id="origem-aviso"
-            role="status" aria-live="polite"></p>
-        </div>
-      </section>
-
-      <section class="cartao-mapa">
-        {% include 'mapa/leaflet.html' %}
-      </section>
-
-      <section class="legenda"
-        aria-label="Legenda dos marcadores">
-        <h3>Legenda</h3>
-        <ul class="legenda-lista">
-          <li>
-            <span class="mapa-marcador mapa-marcador--predio"><span class="mapa-pin"><span>PR</span></span></span>
-            Prédio
-          </li>
-          <li>
-            <span class="mapa-marcador mapa-marcador--sala"><span class="mapa-pin"><span>SA</span></span></span>
-            Sala
-          </li>
-          <li>
-            <span class="mapa-marcador mapa-marcador--laboratorio"><span class="mapa-pin"><span>LB</span></span></span>
-            Laboratório
-          </li>
-          <li>
-            <span class="mapa-marcador mapa-marcador--auditorio"><span class="mapa-pin"><span>AU</span></span></span>
-            Auditório
-          </li>
-          <li>
-            <span class="mapa-marcador mapa-marcador--biblioteca"><span class="mapa-pin"><span>BI</span></span></span>
-            Biblioteca
-          </li>
-          <li>
-            <span class="mapa-marcador mapa-marcador--restaurante"><span class="mapa-pin"><span>RE</span></span></span>
-            Restaurante
-          </li>
-          <li>
-            <span class="mapa-marcador mapa-marcador--banheiro"><span class="mapa-pin"><span>WC</span></span></span>
-            Banheiro
-          </li>
-          <li>
-            <span class="mapa-marcador mapa-marcador--entrada"><span class="mapa-pin"><span>EN</span></span></span>
-            Entrada
-          </li>
-          <li>
-            <span class="mapa-marcador mapa-marcador--elevador"><span class="mapa-pin"><span>EL</span></span></span>
-            Elevador
-          </li>
-          <li>
-            <span class="mapa-marcador mapa-marcador--escada"><span class="mapa-pin"><span>ES</span></span></span>
-            Escada
-          </li>
-          <li>
-            <span class="mapa-marcador"><span class="mapa-pin"><span>&bull;</span></span></span>
-            Outro
-          </li>
-        </ul>
-      </section>
-
-    </div>
-  </div>
-
-  <section class="informacoes">
-    <h2>Visualização geral do campus</h2>
-    <p>
-      Explore a localização dos prédios
-      ou utilize a busca para encontrar
-      uma sala pelo nome ou código.
+        <button type="submit" class="botao">Buscar</button>
+      </div>
+      {{ formulario.busca.errors }}
+      <ul id="mapa-sugestoes" class="mapa-sugestoes" aria-label="Sugestões de busca" hidden></ul>
+      <details class="mapa-filtros" {% if filtros_ativos %}open{% endif %}>
+        <summary>Filtros</summary>
+        {% for campo in formulario.visible_fields %}
+          {% if campo.name != "busca" %}
+          <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+          {{ campo }}
+          {{ campo.errors }}
+          {% endif %}
+        {% endfor %}
+        <a class="mapa-limpar" id="mapa-limpar-filtros" href="{% url 'mapa' %}">Limpar filtros</a>
+      </details>
+    </form>
+    {% if proxima_aula %}
+    <p class="mapa-destaque">
+      <strong>{% if proxima_aula.em_andamento %}Aula em andamento{% else %}Próxima aula{% endif %}</strong><br>
+      {{ proxima_aula.aula.disciplina }} · {{ proxima_aula.inicio|date:"l, H:i" }} ·
+      <a href="{% url 'mapa' %}?destino=espaco-{{ proxima_aula.aula.sala_id }}">{{ proxima_aula.aula.sala.nome }}</a>
     </p>
+    {% endif %}
   </section>
 
+  <section class="mapa-coluna" aria-label="Mapa do campus">
+    {% include "mapa/leaflet.html" %}
+    <p id="mapa-tiles-aviso" class="mapa-nota" role="status" hidden>
+      O mapa de fundo está indisponível. Os locais cadastrados e os controles do mapa continuam disponíveis.
+    </p>
+    <details class="mapa-legenda">
+      <summary>Legenda dos marcadores</summary>
+      <ul>
+        <li><span class="mapa-legenda-pin mapa-marcador--predio">PR</span> Prédio</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--sala">SA</span> Sala</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--laboratorio">LB</span> Laboratório</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--auditorio">AU</span> Auditório</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--biblioteca">BI</span> Biblioteca</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--restaurante">AL</span> Alimentação</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--banheiro">WC</span> Banheiro</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--entrada">EN</span> Entrada</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--elevador">♿</span> Elevador</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--rampa">♿</span> Rampa</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--escada">ES</span> Escada</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--outro">•</span> Outro</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--gps">EU</span> Minha localização</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--origem">O</span> Origem</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--destino">D</span> Destino</li>
+      </ul>
+    </details>
+    <div id="mapa-local-selecionado" hidden></div>
+  </section>
+
+  <section id="mapa-navegacao" class="mapa-navegacao mapa-painel" aria-labelledby="mapa-trajeto-titulo" hidden>
+    <h2 id="mapa-trajeto-titulo">Traçar rota</h2>
+    <form id="mapa-rota" method="post">
+      {% csrf_token %}
+      <label for="entrada-select">Origem</label>
+      <select id="entrada-select" class="campo">
+        <option value="">Escolha uma entrada do campus</option>
+        {% for entrada in mapa_config.entradas %}
+          {% if entrada.no_mapa %}<option value="{{ entrada.id }}">{{ entrada.nome }}</option>{% endif %}
+        {% endfor %}
+      </select>
+      <div class="mapa-acoes">
+        <button id="localizacao-botao" type="button" class="botao botao-secundario" hidden>Minha localização</button>
+        <button id="mapa-origem-manual" type="button" class="botao botao-secundario" aria-pressed="false" hidden>Marcar no mapa</button>
+      </div>
+      <p id="localizacao-aviso" class="mapa-nota" role="status"></p>
+      <p class="mapa-destino"><strong>Destino</strong><br><span id="mapa-destino-nome">Escolha um destino na busca ou no mapa.</span></p>
+      <label class="mapa-checkbox">
+        <input id="mapa-acessivel" name="acessivel" type="checkbox" value="on">
+        Rota acessível
+      </label>
+      <div class="mapa-acoes">
+        <button id="mapa-calcular" type="submit" class="botao" disabled>Calcular rota</button>
+        <button id="mapa-limpar-rota" type="button" class="botao botao-secundario" hidden>Limpar rota</button>
+      </div>
+      <p id="mapa-google-nota" class="mapa-nota" hidden>Se necessário, o trajeto a pé envia as coordenadas ao Google Maps.</p>
+    </form>
+    <p id="mapa-rota-aviso" role="status"></p>
+    <div id="mapa-rota-resultado"></div>
+
+    <details class="mapa-proximos">
+      <summary>Locais próximos</summary>
+      <form id="mapa-proximos" method="post">
+        <label for="mapa-proximos-categoria">Categoria</label>
+        <select id="mapa-proximos-categoria" name="categoria" class="campo">
+          {% for chave, nome in categorias_proximas %}
+          <option value="{{ chave }}">{{ nome }}</option>
+          {% endfor %}
+        </select>
+        <button id="mapa-proximos-botao" type="submit" class="botao botao-secundario" disabled>Buscar perto da origem</button>
+      </form>
+      <div id="mapa-proximos-resultado" aria-live="polite"></div>
+    </details>
+  </section>
+
+  <section id="mapa-resultados" class="mapa-resultados mapa-painel" aria-label="Resultados da busca">
+    {% include "mapa/resultados.html" %}
+  </section>
 </div>
-{% endblock %}
-
-{% block extra_js %}
-<script>
-(() => {
-  const botao = document.getElementById('localizacao-botao');
-  const aviso = document.getElementById('localizacao-aviso');
-  if (!botao || !aviso) return;
-
-  const OPCOES = {
-    enableHighAccuracy: true,
-    timeout: 10000,
-    maximumAge: 60000,
-  };
-
-  function mostrar(mensagem, estado) {
-    aviso.textContent = mensagem;
-    aviso.dataset.estado = estado;
-  }
-
-  function emitir(detalhe) {
-    document.dispatchEvent(
-      new CustomEvent('localizacao:atualizada',
-        {detail: detalhe})
-    );
-  }
-
-  function aoObterPosicao(posicao) {
-    const {latitude, longitude, accuracy} = posicao.coords;
-    botao.disabled = false;
-    mostrar(
-      'Localização obtida (precisão de cerca de '
-        + Math.round(accuracy) + ' m).',
-      'permitida'
-    );
-    emitir({
-      estado: 'permitida',
-      latitude: latitude,
-      longitude: longitude,
-      precisao: accuracy,
-    });
-  }
-
-  function aoFalhar(erro) {
-    botao.disabled = false;
-
-    if (erro.code === erro.PERMISSION_DENIED) {
-      mostrar(
-        'Permissão de localização negada. '
-          + 'Você pode liberar nas configurações do navegador.',
-        'negada'
-      );
-      emitir({estado: 'negada'});
-      return;
-    }
-
-    mostrar(
-      erro.code === erro.TIMEOUT
-        ? 'A localização demorou demais para responder.'
-        : 'Não foi possível determinar sua posição agora.',
-      'indisponivel'
-    );
-    emitir({estado: 'indisponivel'});
-  }
-
-  if (!('geolocation' in navigator)) {
-    botao.disabled = true;
-    mostrar(
-      'Seu navegador não permite obter a localização.',
-      'indisponivel'
-    );
-    emitir({estado: 'indisponivel'});
-    return;
-  }
-
-  botao.addEventListener('click', () => {
-    botao.disabled = true;
-    mostrar('Buscando sua localização…', 'carregando');
-    navigator.geolocation.getCurrentPosition(
-      aoObterPosicao, aoFalhar, OPCOES
-    );
-  });
-})();
-</script>
-<script>
-(() => {
-  const ENTRADAS = [
-    {
-      nome: 'Entrada 1 (Av. Padre Leonel Franca)',
-      latitude: -22.9791274,
-      longitude: -43.2319012,
-    },
-    {
-      nome: 'Entrada 2 (Marquês de São Vicente)',
-      latitude: -22.9773516,
-      longitude: -43.2314211,
-    },
-  ];
-  const CENTRO_CAMPUS = {latitude: -22.9793, longitude: -43.23245};
-  const RAIO_CAMPUS_M = 500;
-
-  const caixa = document.getElementById('entrada-referencia');
-  const seletor = document.getElementById('entrada-select');
-  const aviso = document.getElementById('localizacao-aviso');
-  const avisoOrigem = document.getElementById('origem-aviso');
-  if (!caixa || !seletor || !aviso || !avisoOrigem) return;
-
-  function distanciaMetros(a, b) {
-    const R = 6371000;
-    const rad = (graus) => graus * Math.PI / 180;
-    const dLat = rad(b.latitude - a.latitude);
-    const dLng = rad(b.longitude - a.longitude);
-    const h = Math.sin(dLat / 2) ** 2
-      + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude))
-        * Math.sin(dLng / 2) ** 2;
-    return 2 * R * Math.asin(Math.sqrt(h));
-  }
-
-  function definirOrigem(origem) {
-    window.origemMapa = origem;
-    document.dispatchEvent(
-      new CustomEvent('origem:atualizada', {detail: origem})
-    );
-  }
-
-  ENTRADAS.forEach((entrada, indice) => {
-    seletor.add(new Option(entrada.nome, indice));
-  });
-
-  seletor.addEventListener('change', () => {
-    const entrada = ENTRADAS[seletor.value];
-    if (!entrada) {
-      avisoOrigem.textContent = '';
-      definirOrigem(null);
-      return;
-    }
-    avisoOrigem.textContent = 'Referência: ' + entrada.nome + '.';
-    definirOrigem({
-      tipo: 'entrada',
-      nome: entrada.nome,
-      latitude: entrada.latitude,
-      longitude: entrada.longitude,
-    });
-  });
-
-  function mostrarSeletor() {
-    caixa.hidden = false;
-    seletor.dispatchEvent(new Event('change'));
-  }
-
-  document.addEventListener('localizacao:atualizada', (evento) => {
-    const dados = evento.detail;
-
-    if (dados.estado === 'permitida') {
-      if (distanciaMetros(dados, CENTRO_CAMPUS) <= RAIO_CAMPUS_M) {
-        caixa.hidden = true;
-        seletor.value = '';
-        avisoOrigem.textContent = '';
-        definirOrigem({
-          tipo: 'gps',
-          nome: 'Sua localização',
-          latitude: dados.latitude,
-          longitude: dados.longitude,
-        });
-        return;
-      }
-      aviso.textContent = 'Você parece estar fora do campus. '
-        + 'Escolha uma entrada como referência.';
-      aviso.dataset.estado = 'fora';
-    }
-
-    mostrarSeletor();
-  });
-
-  // Sem suporte a geolocalização: o aviso do botão é emitido antes
-  // deste bloco carregar, então o seletor já aparece desde o início.
-  if (!('geolocation' in navigator)) {
-    mostrarSeletor();
-  }
-})();
-</script>
+{% if demo %}
+<p class="mapa-nota"><a href="{% url 'detalhe_predio' demo.pk %}">Abrir prédio fictício de demonstração</a></p>
+{% endif %}
+{{ locais_da_pagina|json_script:"mapa-lista" }}
+{{ mapa_config|json_script:"mapa-config" }}
 {% endblock %}

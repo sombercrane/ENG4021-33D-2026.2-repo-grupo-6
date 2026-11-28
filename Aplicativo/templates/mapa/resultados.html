@@ -1,0 +1,35 @@
+<h2>{% if filtros_ativos %}Resultados{% else %}Locais no campus{% endif %}</h2>
+{% if pagina is not None %}
+<ul>
+  {% for local in pagina %}
+  <li>
+    {% if local.url %}
+    <a href="{{ local.url }}" data-selecionar-destino="{{ local.id }}">{{ local.nome }}</a>
+    {% else %}
+    <strong>{{ local.nome }}</strong>
+    {% endif %}
+    <small>{{ local.tipo }}{% if local.detalhe %} · {{ local.detalhe }}{% endif %}</small>
+    <div class="mapa-acoes" data-acoes-local hidden>
+      {% if not local.url %}
+      <button type="button" data-selecionar-destino="{{ local.id }}"
+              aria-label="Selecionar {{ local.nome }} como destino">Selecionar</button>
+      {% endif %}
+      <button type="button" data-selecionar-origem="{{ local.id }}"
+              aria-label="Usar {{ local.nome }} como origem">Usar como origem</button>
+      {% if local.url %}<a href="{{ local.url }}">Detalhes</a>{% endif %}
+    </div>
+  </li>
+  {% empty %}
+  <li>Nenhum local encontrado com esses filtros.</li>
+  {% endfor %}
+</ul>
+{% if pagina.has_other_pages %}
+<nav class="mapa-paginacao" aria-label="Páginas de resultados">
+  {% if pagina.has_previous %}<a href="{% querystring page=pagina.previous_page_number %}">Anterior</a>{% endif %}
+  <span>{{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+  {% if pagina.has_next %}<a href="{% querystring page=pagina.next_page_number %}">Próxima</a>{% endif %}
+</nav>
+{% endif %}
+{% else %}
+<p>Revise os filtros para ver os locais.</p>
+{% endif %}

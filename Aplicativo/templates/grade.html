@@ -4,8 +4,9 @@
 
 {% block conteudo %}
 <section>
-    <h1>Minha grade de aulas</h1>
-    <p><a href="{% url 'home' %}">← Voltar ao mapa</a></p>
+    <header class="cabecalho-pagina">
+        <h1>Minha grade de aulas</h1>
+    </header>
 
     {% if confirmar_remocao %}
         <h2>Remover aula</h2>
@@ -17,18 +18,18 @@
 
         <form method="post">
             {% csrf_token %}
-            <button type="submit">Confirmar remoção</button>
-            <a href="{% url 'minha_grade' %}">Cancelar</a>
+            <button type="submit" class="botao">Confirmar remoção</button>
+            <a href="{% url 'minha_grade' %}" class="botao botao-secundario">Cancelar</a>
         </form>
     {% else %}
         <h2>{{ titulo }}</h2>
 
-        <form method="post"
+        <form method="post" class="cartao"
               action="{% if formulario.instance.pk %}{% url 'editar_aula' formulario.instance.pk %}{% else %}{% url 'cadastrar_aula' %}{% endif %}">
             {% csrf_token %}
             {{ formulario.as_p }}
-            <button type="submit">Salvar aula</button>
-            <a href="{% url 'minha_grade' %}">Voltar à grade</a>
+            <button type="submit" class="botao">Salvar aula</button>
+            {% if aulas is None %}<a href="{% url 'minha_grade' %}" class="botao botao-secundario">Voltar à grade</a>{% endif %}
         </form>
 
         {% if aulas is not None %}

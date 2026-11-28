@@ -1,7 +1,5 @@
 from django.contrib import admin
-from .models import AcessoExterno, Andar, Conexao, Espaco, Ponto, Predio, TipoEspaco, TipoPonto
-
-# Register your models here.
+from .models import AcessoExterno, Andar, Conexao, ConexaoExterna, Espaco, Ponto, Predio, TipoEspaco, TipoPonto
 
 
 @admin.register(Predio)
@@ -54,17 +52,30 @@ class PontoAdmin(admin.ModelAdmin):
 
 @admin.register(Conexao)
 class ConexaoAdmin(admin.ModelAdmin):
-    list_display = ("origem", "destino", "tipo", "distancia_m", "bidirecional", "acessibilidade_verificada")
-    list_filter = ("origem__andar__predio", "tipo", "bidirecional", "acessibilidade_verificada")
+    list_display = ("origem", "destino", "tipo", "distancia_m", "validada", "acessibilidade_verificada")
+    list_filter = ("origem__andar__predio", "tipo", "validada", "acessibilidade_verificada")
     list_select_related = ("origem__andar__predio", "destino__andar__predio")
     autocomplete_fields = ("origem", "destino")
     search_fields = ("nome", "origem__nome", "destino__nome")
 
+    def get_changeform_initial_data(self, request):
+        iniciais = super().get_changeform_initial_data(request)
+        return {"tipo": Conexao.Tipo.A_CONFIRMAR, "validada": False, **iniciais}
+
 
 @admin.register(AcessoExterno)
 class AcessoExternoAdmin(admin.ModelAdmin):
-    list_display = ("ponto", "latitude", "longitude")
-    list_filter = ("ponto__andar__predio",)
+    list_display = ("__str__", "tipo", "ponto", "latitude", "longitude", "acessibilidade_verificada")
+    list_filter = ("tipo", "ponto__andar__predio", "acessibilidade_verificada")
     list_select_related = ("ponto__andar__predio",)
     autocomplete_fields = ("ponto",)
-    search_fields = ("ponto__nome", "ponto__andar__predio__nome")
+    search_fields = ("nome", "ponto__nome", "ponto__andar__predio__nome")
+
+
+@admin.register(ConexaoExterna)
+class ConexaoExternaAdmin(admin.ModelAdmin):
+    list_display = ("nome", "origem", "destino", "tipo", "distancia_m", "validada", "acessibilidade_verificada")
+    list_filter = ("tipo", "validada", "acessibilidade_verificada", "bidirecional")
+    list_select_related = ("origem__ponto", "destino__ponto")
+    autocomplete_fields = ("origem", "destino")
+    search_fields = ("nome", "origem__nome", "destino__nome")
