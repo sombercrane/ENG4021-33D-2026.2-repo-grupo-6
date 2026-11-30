@@ -1,6 +1,11 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block titulo %}Minha grade | Localiza PUC{% endblock %}
+
+{% block extra_head %}
+{% if recomendacao %}<script defer src="{% static 'js/grade.js' %}"></script>{% endif %}
+{% endblock %}
 
 {% block conteudo %}
 <section>
@@ -22,7 +27,9 @@
             <a href="{% url 'minha_grade' %}" class="botao botao-secundario">Cancelar</a>
         </form>
     {% else %}
-        <h2>{{ titulo }}</h2>
+        {% if recomendacao %}{% include "grade/painel.html" %}{% endif %}
+        <h2 id="cadastro-aula">{{ titulo }}</h2>
+        {% if problema_sala %}<p class="grade-alerta">{{ problema_sala }}</p>{% endif %}
 
         <form method="post" class="cartao"
               action="{% if formulario.instance.pk %}{% url 'editar_aula' formulario.instance.pk %}{% else %}{% url 'cadastrar_aula' %}{% endif %}">
@@ -32,32 +39,30 @@
             {% if aulas is None %}<a href="{% url 'minha_grade' %}" class="botao botao-secundario">Voltar à grade</a>{% endif %}
         </form>
 
-        {% if aulas is not None %}
+        {% if aulas %}
             <h2>Aulas cadastradas</h2>
 
             {% for aula in aulas %}
-                <article>
-                    <h3>{{ aula.disciplina }}</h3>
+                <article class="grade-aula">
+                    <h3>{{ aula.disciplina }}{% if aula.turma %} · Turma {{ aula.turma }}{% endif %}</h3>
                     <p>
                         {{ aula.get_dia_semana_display }}:
                         {{ aula.horario_inicio|time:"H:i" }}
                         às {{ aula.horario_fim|time:"H:i" }}
                     </p>
-                    <p>
-                        {{ aula.sala.nome }}
-                        — {{ aula.sala.codigo }}
-                        — {{ aula.sala.andar.predio.nome }}
-                        — {{ aula.sala.andar.nome }}
-                    </p>
-
-                    <a href="{% url 'detalhe_espaco' aula.sala.pk %}">
-                        Ver espaço
-                    </a>
-                    <a href="{% url 'editar_aula' aula.pk %}">Editar</a>
-                    <a href="{% url 'remover_aula' aula.pk %}">Remover</a>
+                    {% if aula.problema_sala %}
+                        <p class="grade-alerta">{{ aula.problema_sala }}</p>
+                    {% else %}
+                        <p>{{ aula.sala.codigo|default:aula.sala.nome }} · {{ aula.sala.andar.predio.nome }} · {{ aula.sala.andar.nome }}</p>
+                    {% endif %}
+                    <div class="grade-acoes">
+                        {% if not aula.problema_sala %}
+                            <a href="{% url 'detalhe_espaco' aula.sala.pk %}">Ver espaço</a>
+                        {% endif %}
+                        <a href="{% url 'editar_aula' aula.pk %}">Editar</a>
+                        <a href="{% url 'remover_aula' aula.pk %}">Remover</a>
+                    </div>
                 </article>
-            {% empty %}
-                <p>Você ainda não cadastrou aulas.</p>
             {% endfor %}
         {% endif %}
     {% endif %}

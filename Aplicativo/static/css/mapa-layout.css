@@ -159,8 +159,7 @@
 }
 
 .mapa-destino,
-.mapa-nota,
-.mapa-destaque {
+.mapa-nota {
     margin: 8px 0;
     overflow-wrap: anywhere;
 }

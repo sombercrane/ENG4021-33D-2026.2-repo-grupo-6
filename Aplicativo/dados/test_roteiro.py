@@ -5,6 +5,7 @@ from django.db.models import RestrictedError
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
+from .malha_osm import CaminhoMapeado
 from .models import AcessoExterno, Andar, Conexao, ConexaoExterna, Espaco, Ponto, Predio, TipoEspaco, TipoPonto
 from .roteiro import chave_local, coordenadas_local
 from .rotas_externas import RotaExterna, RotaExternaIndisponivel, distancia_entre_coordenadas
@@ -84,6 +85,7 @@ class RoteiroMapaTests(TestCase):
             list(coordenadas_local(self.portaria)), self.trecho_campus.geometria[0], list(coordenadas_local(self.porta_a)),
         ])
         self.assertEqual([planta["nome"] for planta in interna["andares"]], ["Térreo", "Primeiro"])
+        self.assertTrue(any("suba até Hall superior" in texto for texto in interna["instrucoes"]))
         self.assertEqual(interna["andares"][0]["linhas"], [[[10, 20], [25, 20]]])
         self.assertFalse(interna["andares"][1]["linhas"])
         self.assertEqual(interna["andares"][1]["marcadores"][-1]["tipo"], "destino")
@@ -144,7 +146,18 @@ class RoteiroMapaTests(TestCase):
             escada.full_clean()
 
     @patch("dados.roteiro.calcular_rota_externa")
-    def test_google_tem_preferencia_com_cobertura_e_a_malha_cobre_uma_falha(self, google):
+    def test_provedor_externo_nao_contorna_sentido_da_malha_validada(self, google):
+        plano = self.calcular(self.portaria, self.alvo)
+        self.assertEqual(plano["etapas"][0]["provedor"], "campus")
+        self.assertEqual(plano["distancia_m"], 49)
+        inverso = self.calcular(self.alvo, self.local_b)
+        self.assertEqual(inverso["estado"], "parcial")
+        self.assertNotIn("caminho", inverso["etapas"][1])
+        google.assert_not_called()
+
+    @patch("dados.roteiro.calcular_rota_externa")
+    def test_google_cobre_pontos_fora_da_malha_validada_e_osm_cobre_falha(self, google):
+        self.trecho_campus.delete()
         origem, destino = coordenadas_local(self.portaria), coordenadas_local(self.porta_a)
         google.return_value = RotaExterna(52, 1, destino, ("Siga em frente",), caminho=(origem, destino), partida=origem)
         plano = self.calcular(self.portaria, self.alvo)
@@ -153,8 +166,40 @@ class RoteiroMapaTests(TestCase):
 
         google.side_effect = RotaExternaIndisponivel
         fallback = self.calcular(self.portaria, self.alvo)
-        self.assertEqual(fallback["etapas"][0]["provedor"], "campus")
-        self.assertEqual(fallback["distancia_m"], 49)
+        self.assertEqual(fallback["etapas"][0]["provedor"], "openstreetmap")
+        self.assertTrue(fallback["etapas"][0]["caminho"])
+
+    @patch("dados.roteiro.calcular_rota_mapeada")
+    def test_procura_outro_acesso_quando_o_mais_proximo_esta_desconectado(self, mapeada):
+        self.trecho_campus.delete()
+        ponto = Ponto.objects.create(
+            nome="Porta próxima", andar=self.porta_a.ponto.andar, tipo_ponto=self.porta_a.ponto.tipo_ponto,
+        )
+        proxima = AcessoExterno.objects.create(ponto=ponto, latitude=self.portaria.latitude, longitude=self.portaria.longitude)
+        Conexao.objects.create(origem=ponto, destino=self.alvo.ponto_acesso, tipo=Conexao.Tipo.ELEVADOR, distancia_m=1)
+
+        def calcular(origem, chegada, **_):
+            if chegada != coordenadas_local(proxima):
+                return CaminhoMapeado((origem, chegada), 90, 0, 0)
+            return None
+
+        mapeada.side_effect = calcular
+        plano = self.calcular(self.portaria, self.alvo)
+        self.assertEqual(plano["estado"], "ok")
+        self.assertEqual(plano["etapas"][0]["destino"], "Porta A")
+
+    def test_modo_acessivel_rejeita_sala_e_ponto_de_entrada_sem_verificacao(self):
+        self.alvo.acessivel = False
+        self.alvo.save(update_fields=["acessivel"])
+        plano = self.calcular(self.portaria, self.alvo, acessivel="on")
+        self.assertEqual(plano["estado"], "indisponivel")
+        self.assertIn("espaço de destino", plano["etapas"][0]["erro"])
+        self.assertIsNone(plano["cobertura"])
+
+        self.porta_a.acessibilidade_verificada = False
+        self.porta_a.save(update_fields=["acessibilidade_verificada"])
+        a_partir_da_entrada = self.calcular(self.porta_a.ponto, self.atendimento, acessivel="on")
+        self.assertIn("entrada selecionada", a_partir_da_entrada["etapas"][0]["erro"])
 
     @patch("dados.roteiro.calcular_rota_externa")
     def test_chegada_do_google_distante_informa_a_lacuna(self, google):
@@ -166,6 +211,20 @@ class RoteiroMapaTests(TestCase):
         self.assertEqual(plano["estado"], "parcial")
         self.assertIsNone(plano["distancia_m"])
         self.assertIn("O Google termina", plano["etapas"][0]["aviso"])
+
+    @patch("dados.roteiro.calcular_rota_mapeada", return_value=None)
+    @patch("dados.roteiro.calcular_rota_externa")
+    def test_google_terminando_a_10_m_do_acesso_ainda_e_parcial(self, google, mapeada):
+        self.trecho_campus.delete()
+        origem = coordenadas_local(self.portaria)
+        lat, lng = coordenadas_local(self.porta_a)
+        chegada = (lat + 0.00009, lng)
+        google.return_value = RotaExterna(52, 1, chegada, (), caminho=(origem, chegada), partida=origem)
+        plano = self.calcular(self.portaria, self.alvo)
+        self.assertEqual(plano["estado"], "parcial")
+        self.assertIsNone(plano["distancia_m"])
+        self.assertEqual(plano["cobertura"]["distancia_m"], 61)
+        self.assertIn("termina o percurso a 10 m", plano["etapas"][0]["aviso"])
 
     def test_sem_chave_traca_o_caminho_ate_o_rdc_e_mostra_orientacao_interna(self):
         s23 = Espaco.objects.get(codigo="S23")
@@ -255,6 +314,15 @@ class RoteiroMapaTests(TestCase):
         self.assertEqual(resposta["local"]["id"], chave_local(lugar))
         self.assertEqual(resposta["distancia_m"], 16)
 
+    def test_proximidade_acessivel_exige_cobertura_ate_o_local(self):
+        resposta = self.client.post(reverse("locais_proximos"), {
+            "origem": "mapa", "origem_latitude": "-22.979", "origem_longitude": "-43.231",
+            "categoria": "banheiro-acessivel",
+        }).json()
+        self.assertEqual(resposta["estado"], "sem_local")
+        self.assertIn("percurso acessível verificado", resposta["erro"])
+        self.assertNotIn("local", resposta)
+
     def test_api_rejeita_coordenadas_invalidas_get_e_post_sem_csrf(self):
         self.assertEqual(self.client.get(self.url).status_code, 405)
         resposta = self.client.post(self.url, {
@@ -270,6 +338,34 @@ class RoteiroMapaTests(TestCase):
 
 @override_settings(GOOGLE_ROUTES_API_KEY="")
 class CoberturaDoCatalogoTests(TestCase):
+    def test_l120_e_um_pavimento_acima_do_terreo(self):
+        sala = Espaco.objects.get(codigo="L120")
+        self.assertEqual((sala.andar.predio.sigla, sala.andar.numero), ("L", 1))
+        self.assertIsNone(sala.ponto_acesso_id)
+
+        campus = AcessoExterno.objects.get(nome__startswith="Entrada 1")
+        resposta = self.client.post(reverse("roteiro_mapa"), {"origem": chave_local(campus), "destino": chave_local(sala)})
+        plano = resposta.json()
+        self.assertEqual(plano["estado"], "parcial")
+        interna = plano["etapas"][-1]
+        self.assertIn("1º andar - Leme", interna["destino"])
+        self.assertIn("um pavimento acima do térreo", interna["orientacao_andar"])
+        self.assertIn("porta deste espaço", interna["erro"])
+        self.assertNotIn("distancia_m", interna)
+        planta, = interna["andares"]
+        self.assertTrue(planta["referencia"].endswith("#page=21"))
+        self.assertTrue(planta["somente_referencia"])
+        self.assertFalse(planta["imagem"])
+        self.assertEqual(planta["linhas"], [])
+
+        entrada_interna = Ponto.objects.get(andar__predio__sigla="L", andar__numero=0, nome="Entrada principal")
+        rota = self.client.get(reverse("rota_predio", args=[sala.andar.predio_id]), {
+            "origem": entrada_interna.pk, "destino": chave_local(sala),
+        })
+        self.assertContains(rota, "Térreo (pilotis) - Leme")
+        self.assertContains(rota, "um pavimento acima do térreo")
+        self.assertContains(rota, "#page=21")
+
     def test_l122_exibe_orientacao_para_o_andar_e_indica_a_lacuna_ate_a_porta(self):
         sala = Espaco.objects.get(codigo="L122")
         entrada = AcessoExterno.objects.get(nome__startswith="Entrada 1")

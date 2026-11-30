@@ -53,6 +53,21 @@ def ponto_interno(local):
     return None
 
 
+def orientacao_de_pavimento(destino, origem=None):
+    if origem is not None and origem.numero != 0:
+        if origem.numero == destino.numero:
+            return ""
+        acao = "subir" if destino.numero > origem.numero else "descer"
+        return f"De {origem.nome} até {destino.nome}, é preciso {acao} entre os pavimentos."
+    if destino.numero == 1:
+        return "O destino fica um pavimento acima do térreo."
+    if destino.numero > 1:
+        return "O destino fica acima do térreo."
+    if destino.numero < 0:
+        return "O destino fica abaixo do térreo."
+    return "O destino fica no térreo."
+
+
 def calcular_rota_interna(origem, destino, *, acessivel=False, grafo=None):
     """Retorna os trechos mais curtos, ou None se a cobertura for insuficiente."""
     if acessivel and any(isinstance(local, Espaco) and not local.acessivel for local in (origem, destino)):

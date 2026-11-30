@@ -44,10 +44,17 @@
 <section class="cartao andar-detalhe" aria-labelledby="andar-nome">
     <h2 id="andar-nome">{{ andar.nome }}</h2>
     {% if andar.descricao %}<p>{{ andar.descricao }}</p>{% endif %}
-    {% if andar.imagem_mapa %}
+    {% if planta %}
+    {% with desenho=planta.0 %}
     <div data-plantas="andar-planta-dados">
-        <img class="andar-planta" src="{{ andar.imagem_mapa.url }}" alt="Planta de {{ andar.nome }}">
+        {% if desenho.referencia %}
+        <p><a href="{{ desenho.referencia }}" target="_blank" rel="noopener noreferrer">{{ desenho.titulo_referencia }}</a></p>
+        {% endif %}
+        {% if desenho.imagem %}
+        <img class="andar-planta" src="{{ desenho.imagem }}" alt="Planta de {{ andar.nome }}" loading="lazy">
+        {% endif %}
     </div>
+    {% endwith %}
     {{ planta|json_script:"andar-planta-dados" }}
     {% else %}
     <p>Planta indisponível para este andar.</p>

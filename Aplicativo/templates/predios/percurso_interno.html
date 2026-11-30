@@ -2,6 +2,7 @@
 <section class="cartao rota-resultado" aria-labelledby="rota-titulo">
     <h2 id="rota-titulo">Percurso interno{% if acessivel and distancia_m is not None %} acessível{% endif %}</h2>
     {% if distancia_m is None %}
+    {% if orientacao_andar %}<p>{{ orientacao_andar }}</p>{% endif %}
     {% if acessivel %}
     <p>Os dados cadastrados não permitem confirmar um percurso interno acessível até {{ destino.nome }}.</p>
     {% else %}
@@ -25,7 +26,7 @@
             {% else %}
             <span>{{ trecho.destino.andar.nome }}</span>
             {% endif %}
-            <p>Siga até {{ trecho.destino.nome }} · {{ trecho.conexao.distancia_m|floatformat:"-2" }} m</p>
+            <p>{% if trecho.destino.andar.numero > trecho.origem.andar.numero %}Suba{% elif trecho.destino.andar.numero < trecho.origem.andar.numero %}Desça{% else %}Siga{% endif %} até {{ trecho.destino.nome }} · {{ trecho.conexao.distancia_m|floatformat:"-2" }} m</p>
         </li>
         {% endfor %}
         <li>

@@ -118,11 +118,13 @@ class AulaForm(forms.ModelForm):
         model = Aula
         fields = [
             "disciplina",
+            "turma",
             "dias_semana",
             "dia_semana",
             "horario_inicio",
             "horario_fim",
             "sala",
+            "codigo_sala",
         ]
         labels = {
             "disciplina": "Disciplina",
@@ -160,6 +162,10 @@ class AulaForm(forms.ModelForm):
         else:
             self.fields.pop("dia_semana")
 
+        if self.instance.sala_id:
+            self.initial["codigo_sala"] = ""
+        self.fields["codigo_sala"].help_text = "Preencha se a sala ainda estiver sem vínculo com o catálogo."
+
         for nome in ("horario_inicio", "horario_fim"):
             self.fields[nome].input_formats = ["%H:%M"]
             self.fields[nome].help_text = (
@@ -181,6 +187,13 @@ class AulaForm(forms.ModelForm):
                 f"{e.andar.predio.sigla} / {e.andar.nome}"
             )
         )
+
+    def clean(self):
+        dados = super().clean()
+        sala = dados.get("sala")
+        if sala:
+            dados["codigo_sala"] = sala.codigo.strip()
+        return dados
 
 
 class DestinoRotaForm(forms.Form):
@@ -234,6 +247,7 @@ class RotaInternaForm(DestinoRotaForm):
 
 class RotaExternaForm(DestinoRotaForm):
     field_order = ("chegada", "destino", "acessivel")
+    acessivel = forms.BooleanField(label="Usar rota acessível", required=False)
     origem_latitude = forms.FloatField(min_value=-90, max_value=90, widget=forms.HiddenInput)
     origem_longitude = forms.FloatField(min_value=-180, max_value=180, widget=forms.HiddenInput)
     chegada = forms.ModelChoiceField(

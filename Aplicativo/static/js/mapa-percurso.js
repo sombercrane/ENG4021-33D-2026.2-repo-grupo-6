@@ -27,17 +27,22 @@
         container.replaceChildren();
         if (plano.estado === 'ok') {
             container.append(elemento('strong', medidas(plano.distancia_m, plano.duracao_segundos) + ' estimados'));
+        } else if (plano.cobertura) {
+            const {distancia_m, duracao_segundos} = plano.cobertura;
+            container.append(elemento('strong', 'Trechos cobertos · ' + medidas(distancia_m, duracao_segundos)));
         }
         for (const etapa of plano.etapas) {
             const cartao = elemento('article', '', 'mapa-etapa mapa-etapa--' + etapa.tipo);
             const orientacaoDeChegada = etapa.tipo === 'entrada' && etapa.erro;
-            const titulo = orientacaoDeChegada && etapa.orientacao ? 'Orientação no prédio' : titulos[etapa.tipo];
+            const temOrientacao = etapa.orientacao || etapa.orientacao_andar;
+            const titulo = orientacaoDeChegada && temOrientacao ? 'Orientação no prédio' : titulos[etapa.tipo];
             const locais = orientacaoDeChegada ? etapa.destino : etapa.origem + ' → ' + etapa.destino;
             cartao.append(
                 elemento('h3', titulo),
                 elemento('p', locais, 'mapa-nota'),
             );
             if (etapa.erro) {
+                if (etapa.orientacao_andar) cartao.append(elemento('p', etapa.orientacao_andar));
                 if (etapa.orientacao) {
                     cartao.append(elemento('p', etapa.orientacao));
                     if (etapa.fonte_orientacao?.startsWith('https://')) {
@@ -48,7 +53,7 @@
                         cartao.append(fonte);
                     }
                 }
-                cartao.append(elemento('p', etapa.erro, etapa.orientacao ? 'mapa-nota' : ''));
+                cartao.append(elemento('p', etapa.erro, temOrientacao ? 'mapa-nota' : ''));
             } else {
                 cartao.append(elemento('p', medidas(etapa.distancia_m, etapa.duracao_segundos)));
                 if (etapa.aviso) cartao.append(elemento('p', etapa.aviso, 'mapa-nota'));
@@ -109,7 +114,7 @@
         return bibliotecaGoogle;
     }
 
-    function desenharGoogle(api, container, caminho, coordenadasDestino) {
+    function desenharGoogle(api, container, caminho, coordenadasDestino, origem) {
         container.replaceChildren();
         const pontos = caminho.map(([lat, lng]) => ({lat, lng}));
         const mapa = new api.Map(container, {
@@ -120,9 +125,17 @@
         const destino = coordenadasDestino
             ? {lat: coordenadasDestino[0], lng: coordenadasDestino[1]}
             : pontos.at(-1);
+        const partida = origem?.coordenadas
+            ? {lat: origem.coordenadas[0], lng: origem.coordenadas[1]}
+            : pontos[0];
+        limites.extend(partida);
         limites.extend(destino);
         mapa.fitBounds(limites, 28);
         new api.Polyline({map: mapa, path: pontos, strokeColor: corExterna, strokeWeight: 5});
+        new api.Circle({
+            map: mapa, center: partida, radius: 5, fillColor: origem?.id === 'gps' ? '#1f71b9' : '#2d4a34',
+            fillOpacity: 1, strokeColor: '#fff',
+        });
         new api.Circle({map: mapa, center: destino, radius: 5, fillColor: '#b72b3f', fillOpacity: 1, strokeColor: '#fff'});
     }
 

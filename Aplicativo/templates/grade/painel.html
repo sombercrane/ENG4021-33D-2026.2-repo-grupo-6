@@ -1,0 +1,8 @@
+<section class="grade-recomendacao" aria-label="Recomendação da grade"
+         data-grade-painel="{% url 'recomendacao_grade' %}"
+         data-usuario="{{ request.user.pk|default_if_none:'' }}"
+         data-csrf="{{ csrf_token }}" {% if not recomendacao %}hidden{% endif %}>
+    <div data-grade-conteudo>
+        {% if recomendacao %}{% include "grade/recomendacoes.html" %}{% endif %}
+    </div>
+</section>

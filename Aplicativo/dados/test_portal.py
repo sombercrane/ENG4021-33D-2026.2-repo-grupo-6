@@ -13,6 +13,43 @@ from .models import Andar, Espaco, Ponto, Predio
 
 
 class PortalTests(TestCase):
+    def test_enderecos_html_antigos_redirecionam_para_as_paginas_ativas(self):
+        for caminho in ("/home.html", "/Mapa-HTML.html", "/search.html", "/Pesquisa-Sala-HTML.html"):
+            self.assertRedirects(self.client.get(caminho + "?busca=S23"), reverse("mapa") + "?busca=S23")
+        for caminho in ("/rdc.html", "/kennedy.html", "/HTML Tela Prédio Leme.html", "/HTML Tela Prédio IAG.html"):
+            resposta = self.client.get(caminho, follow=True)
+            self.assertEqual(resposta.status_code, 200)
+            self.assertEqual(len(resposta.redirect_chain), 1)
+
+    def test_planta_institucional_e_aviso_de_localizacao_no_catalogo(self):
+        s23 = Espaco.objects.get(codigo="S23")
+        url = reverse("detalhe_predio", args=[s23.andar.predio_id])
+        self.assertContains(self.client.get(url, {"andar": s23.andar_id}), "Planta institucional de referência")
+        banheiro = Espaco.objects.get(codigo="BAN-L-01-F")
+        self.assertEqual(banheiro.andar.numero, 1)
+        detalhe = self.client.get(reverse("detalhe_espaco", args=[banheiro.pk]))
+        self.assertContains(detalhe, "Andar a confirmar no local")
+
+    def test_plantas_parciais_em_pdf_aparecem_somente_nos_pavimentos_corretos(self):
+        for sigla, numero, pagina in (("L", 1, 21), ("L", 4, 20), ("Kennedy", 1, 22)):
+            with self.subTest(sigla=sigla, numero=numero):
+                andar = Andar.objects.get(predio__sigla=sigla, numero=numero)
+                url = reverse("detalhe_predio", args=[andar.predio_id])
+                resposta = self.client.get(url, {"andar": andar.pk})
+                self.assertContains(resposta, f'#page={pagina}" target="_blank"')
+                planta, = resposta.context["planta"]
+                self.assertTrue(planta["somente_referencia"])
+                self.assertFalse(planta["imagem"])
+                self.assertNotContains(self.client.get(url), f"#page={pagina}")
+
+    def test_l120_e_120l_encontram_a_mesma_sala_e_o_terreo_lista_outros_tipos(self):
+        for busca in ("L120", "120L"):
+            dados = self.client.get(reverse("sugestoes_pesquisa"), {"q": busca}).json()
+            self.assertEqual(dados["sugestoes"][0]["codigo"], "L120")
+        self.assertFalse(Espaco.objects.filter(andar__numero=0, tipo__nome="Sala de aula").exists())
+        reuniao = Espaco.objects.get(codigo="REUNIAO-CASA-INOVACAO")
+        self.assertEqual((reuniao.andar.numero, reuniao.tipo.nome), (0, "Sala de reunião"))
+
     def test_telas_publicas_usam_a_mesma_navegacao_e_o_estilo_base(self):
         sala = Espaco.objects.get(codigo="L122")
         for url in (

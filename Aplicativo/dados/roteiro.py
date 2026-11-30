@@ -7,16 +7,17 @@ from django.utils.functional import cached_property
 
 from .malha_osm import LIMITE_DE_APROXIMACAO_M, LIMITE_REFERENCIA_PREDIO_M, calcular_rota_mapeada
 from .models import AcessoExterno, ConexaoExterna, Espaco, Ponto, Predio, validar_geometria_externa
-from .plantas import dados_planta, plantas_do_percurso
-from .rotas import calcular_rota_interna, grafo_interno, menor_caminho, montar_grafo, ponto_interno
+from .plantas import plantas_de_referencia, plantas_do_percurso
+from .rotas import calcular_rota_interna, grafo_interno, menor_caminho, montar_grafo, orientacao_de_pavimento, ponto_interno
 from .rotas_externas import (
-    DISTANCIA_MAXIMA_DA_CHEGADA_M,
     RotaExternaIndisponivel,
     RotaExternaNaoConfigurada,
     calcular_rota_externa,
     coordenadas_validas,
     distancia_entre_coordenadas,
 )
+
+TOLERANCIA_DE_LIGACAO_M = 2
 
 
 @dataclass(frozen=True)
@@ -93,24 +94,31 @@ def _etapa(tipo, origem, destino):
     return {"tipo": tipo, "origem": origem, "destino": destino}
 
 
-def _orientacao_interna(destino, incluir_plantas):
+def _orientacao_interna(destino, incluir_plantas, *, andar_origem=None):
     andar = destino.andar
-    dados = {}
+    dados = {"orientacao_andar": orientacao_de_pavimento(andar, andar_origem)}
     if andar.orientacao_navegacao:
         dados.update(orientacao=andar.orientacao_navegacao, fonte_orientacao=andar.fonte_orientacao)
-    if incluir_plantas and andar.planta_publicada:
-        dados["andares"] = [dados_planta(andar) | {"imagem": andar.planta_publicada}]
+    if incluir_plantas:
+        plantas = plantas_de_referencia(andar_origem, andar)
+        if plantas:
+            dados["andares"] = plantas
     return dados
 
 
 def _resumo(etapas):
     obtidas = [etapa for etapa in etapas if "distancia_m" in etapa]
-    completa = len(obtidas) == len(etapas) and not any(etapa.get("incompleta") for etapa in etapas)
+    completa = bool(obtidas) and len(obtidas) == len(etapas) and not any(etapa.get("incompleta") for etapa in etapas)
+    cobertura = {
+        "distancia_m": sum(etapa["distancia_m"] for etapa in obtidas),
+        "duracao_segundos": sum(etapa["duracao_segundos"] for etapa in obtidas),
+    } if obtidas else None
     return {
         "estado": "ok" if completa else ("parcial" if obtidas else "indisponivel"),
         "etapas": etapas,
-        "distancia_m": sum(etapa["distancia_m"] for etapa in etapas) if completa else None,
-        "duracao_segundos": sum(etapa["duracao_segundos"] for etapa in etapas) if completa else None,
+        "distancia_m": cobertura["distancia_m"] if completa else None,
+        "duracao_segundos": cobertura["duracao_segundos"] if completa else None,
+        "cobertura": cobertura,
     }
 
 
@@ -171,7 +179,7 @@ class Planejador:
             modo = " acessível verificado" if self.acessivel else " validado"
             etapa["erro"] = f"Não há percurso interno{modo} entre esses locais em {predio.nome}."
             if tipo != "saida":
-                etapa.update(_orientacao_interna(destino, incluir_plantas))
+                etapa.update(_orientacao_interna(destino, incluir_plantas, andar_origem=origem.andar))
             return etapa
 
         distancia_m = sum(trecho.conexao.distancia_m for trecho in trechos)
@@ -181,10 +189,15 @@ class Planejador:
             tipo_conexao = conexao.get_tipo_display()
             trecho_nome = f"{tipo_conexao} ({conexao.nome})" if conexao.nome else tipo_conexao
             referencia = trecho.destino.andar.nome
+            acao = "siga"
             if trecho.origem.andar_id != trecho.destino.andar_id:
                 referencia = f"{trecho.origem.andar.nome} → {referencia}"
+                if trecho.origem.andar.numero < trecho.destino.andar.numero:
+                    acao = "suba"
+                elif trecho.origem.andar.numero > trecho.destino.andar.numero:
+                    acao = "desça"
             instrucoes.append(
-                f"{trecho_nome} · siga até {trecho.destino.nome} ({referencia}) · {conexao.distancia_m:g} m."
+                f"{trecho_nome} · {acao} até {trecho.destino.nome} ({referencia}) · {conexao.distancia_m:g} m."
             )
         instrucoes.append(f"Chegada em {chegada}.")
         return etapa | {
@@ -321,10 +334,12 @@ class Planejador:
         for lado, real, pedido in (
             ("começa", inicio, partida.coordenadas), ("termina", rota.chegada, chegada.coordenadas),
         ):
-            if real:
+            if real is not None:
                 distancia = distancia_entre_coordenadas(real, pedido)
-                if distancia > DISTANCIA_MAXIMA_DA_CHEGADA_M:
-                    lacunas.append(f"O Google {lado} o percurso a {round(distancia)} m do ponto selecionado.")
+                if distancia > TOLERANCIA_DE_LIGACAO_M:
+                    lacunas.append(f"O Google {lado} o percurso a {distancia:.0f} m do ponto selecionado.")
+            else:
+                lacunas.append(f"O Google não informou onde {lado} o percurso.")
         if partida.aproximada or chegada.aproximada:
             lacunas.append("O percurso usa a referência do prédio. A entrada ou saída exata ainda não está cadastrada.")
         return _etapa("externo", partida.nome, chegada.nome) | {
@@ -337,10 +352,11 @@ class Planejador:
             "aviso": " ".join(lacunas),
         }
 
+    def marcos_do_campus(self, partida, chegada):
+        return all(opcao.acesso and opcao.acesso.pk in self.marcos_validados for opcao in (partida, chegada))
+
     def externo_mapeado(self, partida, chegada):
-        if self.acessivel or not partida.coordenadas or not chegada.coordenadas:
-            return None
-        if partida.acesso and chegada.acesso and {partida.acesso.pk, chegada.acesso.pk} <= self.marcos_validados:
+        if self.acessivel or not partida.coordenadas or not chegada.coordenadas or self.marcos_do_campus(partida, chegada):
             return None
         limite_chegada = LIMITE_REFERENCIA_PREDIO_M if chegada.aproximada else LIMITE_DE_APROXIMACAO_M
         rota = calcular_rota_mapeada(partida.coordenadas, chegada.coordenadas, limite_chegada_m=limite_chegada)
@@ -350,14 +366,14 @@ class Planejador:
         avisos = []
         if partida.aproximada:
             avisos.append("O início usa a referência do prédio de origem.")
-        if rota.afastamento_origem_m > 2:
+        if rota.afastamento_origem_m > TOLERANCIA_DE_LIGACAO_M:
             avisos.append(f"O traçado começa em um caminho mapeado a cerca de {round(rota.afastamento_origem_m)} m da origem.")
         if chegada.aproximada:
             avisos.append(
                 f"O traçado chega a um caminho próximo ao prédio, a {round(rota.afastamento_destino_m)} m "
                 "da referência cadastrada."
             )
-        elif rota.afastamento_destino_m > 2:
+        elif rota.afastamento_destino_m > TOLERANCIA_DE_LIGACAO_M:
             avisos.append(f"O traçado termina a cerca de {round(rota.afastamento_destino_m)} m do acesso selecionado.")
         return _etapa("externo", partida.nome, chegada.nome) | {
             "provedor": "openstreetmap",
@@ -371,18 +387,28 @@ class Planejador:
 
     def calcular(self, origem, destino, *, incluir_plantas=True):
         parte_interna = origem.ponto if isinstance(origem, AcessoExterno) else origem
+        if self.acessivel and isinstance(destino, Espaco) and not destino.acessivel:
+            andar_origem = getattr(parte_interna, "andar", None)
+            if andar_origem and andar_origem.predio_id != destino.andar.predio_id:
+                andar_origem = None
+            return _resumo([_etapa("entrada", nome_local(origem), f"{nome_local(destino)} · {destino.andar.nome}") | {
+                "erro": "A acessibilidade do espaço de destino ainda não está confirmada no cadastro.",
+            } | _orientacao_interna(destino, incluir_plantas, andar_origem=andar_origem)])
+
         destino_interno = destino.ponto if isinstance(destino, AcessoExterno) else destino
         if (
             isinstance(parte_interna, (Espaco, Ponto)) and isinstance(destino_interno, (Espaco, Ponto))
             and parte_interna.andar.predio_id == destino_interno.andar.predio_id
         ):
-            if self.acessivel and any(
-                isinstance(local, AcessoExterno) and not local.acessibilidade_verificada
-                for local in (origem, destino)
-            ):
-                return _resumo([_etapa("interno", nome_local(origem), nome_local(destino)) | {
-                    "erro": "A acessibilidade da entrada selecionada ainda não foi verificada.",
-                }])
+            if self.acessivel:
+                acessos = (
+                    local if isinstance(local, AcessoExterno) else getattr(local, "acesso_externo", None)
+                    for local in (origem, destino)
+                )
+                if any(acesso and not acesso.acessibilidade_verificada for acesso in acessos):
+                    return _resumo([_etapa("interno", nome_local(origem), nome_local(destino)) | {
+                        "erro": "A acessibilidade da entrada selecionada ainda não foi verificada.",
+                    }])
             return _resumo([self.interno(parte_interna, destino_interno, incluir_plantas=incluir_plantas)])
 
         def etapas(partida, externa, chegada):
@@ -410,7 +436,7 @@ class Planejador:
         google_tem_tracado = False
         if partida.coordenadas is None or chegada.coordenadas is None:
             erro = "Faltam coordenadas cadastradas para a origem ou o destino externo."
-        elif self.permitir_google:
+        elif self.permitir_google and not self.marcos_do_campus(partida, chegada):
             try:
                 externa = self.externo_google(partida, chegada)
             except RotaExternaNaoConfigurada:
@@ -433,10 +459,14 @@ class Planejador:
             externa = self.externo_campus(a, b)
             if externa:
                 trajetos.append(etapas(a, externa, b))
-        if not trajetos:
-            externa = self.externo_mapeado(partida, chegada)
-            if externa:
-                mapeada = etapas(partida, externa, chegada)
+        melhor_campus = min(trajetos, key=custo, default=None)
+        if melhor_campus is None or custo(melhor_campus)[0]:
+            mapeadas = [
+                etapas(a, externa, b) for a, b in pares
+                if (externa := self.externo_mapeado(a, b))
+            ]
+            mapeada = min(mapeadas, key=custo, default=None)
+            if mapeada and (melhor_campus is None or custo(mapeada)[0] < custo(melhor_campus)[0]):
                 if google is None or not google_tem_tracado or custo(mapeada)[0] < custo(google)[0]:
                     return _resumo(mapeada)
         if google is not None and (not trajetos or custo(google)[0] < min(map(custo, trajetos))[0]):

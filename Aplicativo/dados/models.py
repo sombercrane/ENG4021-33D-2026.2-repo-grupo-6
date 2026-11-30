@@ -41,7 +41,10 @@ class Andar(models.Model):
         blank=True, help_text="Orientação oficial exibida quando o traçado interno ainda não estiver cadastrado.",
     )
     fonte_orientacao = models.URLField(blank=True, help_text="Página institucional da orientação de acesso.")
-    planta_publicada = models.URLField(blank=True, help_text="Imagem da planta de referência publicada pela instituição.")
+    planta_publicada = models.URLField(blank=True, help_text="Link para uma imagem, PDF ou página com a planta de referência do andar ou setor.")
+    titulo_planta_publicada = models.CharField(
+        max_length=120, blank=True, help_text="Identifique o setor mostrado quando a planta cobrir só parte do andar.",
+    )
 
     def __str__(self):
         return f"{self.predio.sigla} - {self.nome}"
@@ -380,15 +383,19 @@ class Aula(models.Model):
         related_name="aulas",
     )
     disciplina = models.CharField(max_length=150)
+    turma = models.CharField(max_length=40, blank=True)
     dia_semana = models.PositiveSmallIntegerField(
         choices=DIAS_SEMANA,
     )
     horario_inicio = models.TimeField()
     horario_fim = models.TimeField()
+    codigo_sala = models.CharField("código da sala", max_length=50, blank=True)
     sala = models.ForeignKey(
         Espaco,
         on_delete=models.PROTECT,
         related_name="aulas",
+        null=True,
+        blank=True,
     )
 
     class Meta:
@@ -414,3 +421,14 @@ class Aula(models.Model):
             f"{self.get_dia_semana_display()} "
             f"{self.horario_inicio:%H:%M}"
         )
+
+    @property
+    def problema_sala(self):
+        if not self.sala_id:
+            if self.codigo_sala:
+                return f"A sala {self.codigo_sala} ainda precisa ser vinculada ao catálogo."
+            return "Vincule a aula a um espaço do catálogo."
+        codigo = self.codigo_sala.strip().casefold()
+        if codigo and codigo != self.sala.codigo.strip().casefold():
+            return f"O código registrado {self.codigo_sala} diverge do código atual {self.sala.codigo}. Revise o vínculo."
+        return ""

@@ -51,7 +51,8 @@ def _malha():
     for origem_id, destino_id, bidirecional, _ in dados["conexoes"]:
         origem, destino = nos[origem_id], nos[destino_id]
         distancia = distancia_entre_coordenadas(origem.coordenadas, destino.coordenadas)
-        vias.append(Via(origem, destino, distancia, bidirecional))
+        if distancia > 0:
+            vias.append(Via(origem, destino, distancia, bidirecional))
     return vias, montar_grafo(vias)
 
 
@@ -75,6 +76,8 @@ def _projetar(coordenadas, via):
 def calcular_rota_mapeada(origem, destino, *, limite_chegada_m=LIMITE_DE_APROXIMACAO_M):
     """Traça somente as partes das vias efetivamente presentes no extrato local."""
     vias, grafo_base = _malha()
+    if not vias:
+        return None
     partida, chegada = (
         min((_projetar(posicao, via) for via in vias), key=lambda projecao: projecao.afastamento_m)
         for posicao in (origem, destino)
@@ -91,10 +94,10 @@ def calcular_rota_mapeada(origem, destino, *, limite_chegada_m=LIMITE_DE_APROXIM
         grafo[no_a.pk] = [*grafo.get(no_a.pk, ()), trecho]
 
     anexar(inicio, partida.via.destino)
-    if partida.via.bidirecional:
+    if partida.via.bidirecional or partida.proporcao == 0:
         anexar(inicio, partida.via.origem)
     anexar(chegada.via.origem, fim)
-    if chegada.via.bidirecional:
+    if chegada.via.bidirecional or chegada.proporcao == 1:
         anexar(chegada.via.destino, fim)
     if partida.via == chegada.via and (partida.via.bidirecional or partida.proporcao <= chegada.proporcao):
         anexar(inicio, fim)

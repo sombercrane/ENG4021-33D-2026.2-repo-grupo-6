@@ -7,9 +7,6 @@ from urllib.request import Request, urlopen
 from django.conf import settings
 
 
-DISTANCIA_MAXIMA_DA_CHEGADA_M = 30
-
-
 @dataclass(frozen=True)
 class RotaExterna:
     distancia_m: float

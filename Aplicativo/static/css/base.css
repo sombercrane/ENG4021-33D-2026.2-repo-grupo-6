@@ -283,6 +283,52 @@ a {
     color: var(--texto);
 }
 
+.grade-recomendacao {
+    margin-block: 1rem;
+    overflow-wrap: anywhere;
+}
+
+.grade-recomendacao h2,
+.grade-recomendacao h3 {
+    margin: .75rem 0 .375rem;
+}
+
+.grade-recomendacao h2 {
+    font-size: 1.2rem;
+}
+
+.grade-recomendacao h3 {
+    font-size: 1rem;
+}
+
+.grade-aula {
+    margin-block: .5rem;
+    padding: .75rem;
+    border: 1px solid var(--borda);
+    border-radius: 8px;
+    background: var(--superficie);
+    overflow-wrap: anywhere;
+}
+
+.grade-aula :is(h3, h4, p) {
+    margin: 0 0 .375rem;
+}
+
+.grade-nota {
+    color: var(--texto-secundario);
+    font-size: .875rem;
+}
+
+.grade-alerta {
+    color: var(--erro);
+}
+
+.grade-acoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem 1rem;
+}
+
 .cabecalho-pagina {
     margin-bottom: 22px;
     padding-bottom: 20px;

@@ -4,7 +4,7 @@ O Localiza PUC reúne o mapa da PUC-Rio, a busca de prédios, espaços e pontos 
 
 ## Executar localmente
 
-Use Python 3.12 ou superior. Execute os comandos abaixo no PowerShell a partir da raiz do repositório.
+Use Python 3.12 ou superior. A instalação foi verificada com Python 3.13.17, Django 6.1.2, Pillow 13.0.0 e tzdata 2026.5. Execute os comandos abaixo no PowerShell a partir da raiz do repositório.
 
 ```powershell
 py -3 -m venv .venv
@@ -17,6 +17,14 @@ Set-Location Aplicativo
 Escolha uma entrada do campus ou use **Minha localização**. Pesquise `S23`, selecione o laboratório e clique em **Traçar rota**. A seleção da segunda ponta inicia o cálculo. O mapa mostra o percurso externo e o painel segue com as instruções de chegada e as plantas cadastradas. Use **Rota acessível** para recalcular com os caminhos verificados. [Abrir o mapa local](http://127.0.0.1:8000/)
 
 O comando opcional `manage.py preparar_demonstracao` monta um exemplo interno fictício em separado. No link **Abrir prédio fictício de demonstração**, escolha **Planejar trajeto no prédio**, a entrada **Entrada de demonstração** e a sala `DEMO101`. O percurso acessível passa pelo elevador.
+
+## Minha grade
+
+Entre no portal e cadastre as aulas em **Minha grade** com disciplina, turma opcional, dias, horários e sala. Se o espaço ainda precisa ser cadastrado ou identificado, salve o código da sala e corrija o vínculo quando tiver a informação. A grade mantém uma ocorrência para cada dia selecionado, e a edição de uma ocorrência vale para aquele dia.
+
+O mapa e a grade mostram as aulas em andamento e as próximas no horário de São Paulo, incluindo os conflitos que exigem escolher uma aula. **Ir para a sala** define o espaço vinculado como destino. A origem e a opção de rota acessível da aba do mapa ficam disponíveis ao alternar entre as duas telas. Uma localização GPS salva na aba pode ser retomada por até cinco minutos.
+
+As estimativas automáticas da grade usam a malha local. A seleção da sala no mapa calcula o roteiro com os provedores disponíveis. A interface informa o tempo dos trechos cobertos, a falta de previsão para chegar à sala quando houver lacunas e quando o tempo calculado ultrapassar o início da aula.
 
 ## Entrar no Django Admin
 
@@ -38,15 +46,25 @@ O SQLite padrão é `Aplicativo/db.local.sqlite3`. Um processo iniciado com `DJA
 
 ## Dados do campus e atualização do banco
 
-Para atualizar um SQLite existente, aponte a variável de ambiente `DJANGO_DB_PATH` para uma cópia do arquivo e execute `manage.py migrate`. As migrações aproveitam os registros existentes e incorporam o catálogo do campus. Se o banco veio da antiga `main`, a tabela de conexões anterior fica arquivada dentro da cópia.
+Para atualizar um SQLite existente, faça uma cópia consistente com o backup do SQLite. Aponte `DJANGO_DB_PATH` para a cópia e execute `manage.py migrate` para validar a atualização antes de migrar o banco usado pelo servidor. As migrações aproveitam os registros existentes. Em um banco novo, também carregam o catálogo do campus. Se o banco veio da antiga `main`, a tabela de conexões anterior fica arquivada dentro da cópia.
 
 No admin, cadastre os pontos nos andares e vincule cada espaço a um **Ponto de acesso**. Preencha o tipo e a distância medida das conexões e marque **Validada** após conferir o trecho. Cadastre pontos nas curvas dos corredores. Para exibir o percurso sobre uma planta, carregue a imagem no campo **Imagem mapa** e informe as posições X e Y em pixels a partir do canto superior esquerdo da imagem.
 
+O campo **Planta publicada** aceita uma imagem, um PDF ou uma página com a planta de referência do pavimento. Use **Título da planta publicada** para identificar o setor quando a planta for parcial. Essas referências aparecem na página do andar e no roteiro, e o traçado em pixels usa a imagem cadastrada no campo **Imagem mapa**.
+
+Há referências do subsolo e do térreo do RDC, do corredor do 1º e do 4º andares do Leme e do corredor do 1º andar da Ala Kennedy. As figuras do Leme e do Kennedy vêm de um estudo de mapeamento e cobrem parte dos respectivos pavimentos. [Plantas do RDC](https://www.rdc.puc-rio.br/laboratorio/) · [Leme, 1º andar](https://www.maxwell.vrac.puc-rio.br/23357/23357_6.PDF#page=21) · [Leme, 4º andar](https://www.maxwell.vrac.puc-rio.br/23357/23357_6.PDF#page=20) · [Kennedy, 1º andar](https://www.maxwell.vrac.puc-rio.br/23357/23357_6.PDF#page=22)
+
 Cadastre cada entrada de prédio em **Pontos externos** com latitude, longitude e o ponto interno correspondente. Use **Conexões externas** para ligar os marcos do campus. Registre a distância, as curvas do caminho e o sentido permitido. Para rotas acessíveis, confirme a passagem no local e marque **Acessibilidade verificada** nos acessos e nas conexões sem degraus. Marque também **Acessível** nos espaços atendidos.
 
-O mapa usa as referências dos prédios para exibir locais internos sem coordenadas geográficas e sinaliza essa aproximação. A distância e o tempo total aparecem quando há cobertura para todos os trechos. Os tempos da malha cadastrada são estimados a 1,2 m/s no modo convencional e a 0,8 m/s no modo acessível.
+O mapa usa as referências dos prédios para exibir locais internos sem coordenadas geográficas e sinaliza essa aproximação. Quando há lacunas, a interface informa a distância e o tempo dos trechos cobertos. Os tempos da malha cadastrada são estimados a 1,2 m/s no modo convencional e a 0,8 m/s no modo acessível.
 
 A malha local do OpenStreetMap permite calcular trajetos convencionais nas vias mapeadas do campus. O Google Routes, quando configurado, amplia a cobertura. A ligação detalhada com o prédio depende dos acessos registrados e das conexões internas validadas. [Fontes e cobertura das rotas externas](documentacao/docs/Integracao-API-Google-Maps.md)
+
+### Dados de campo pendentes
+
+As salas `L120` e `L122` ficam no 1º andar do Cardeal Leme, um pavimento acima do térreo dos pilotis. Para fechar o percurso real, ainda é preciso cadastrar o acesso exato na região dos pilotis, ligá-lo a um ponto interno e verificar a ligação desde a entrada do campus. A partir dos pilotis, faltam o ponto da porta de cada sala e as conexões medidas e validadas, incluindo a subida. Para confirmar a rota acessível, verifique os acessos, as rampas, os elevadores e a passagem pelos demais trechos. [Orientação de chegada e planta parcial do Leme](documentacao/Relatorio-revisao-Localiza-PUC.md#interface-compartilhada-e-percurso-interno)
+
+O registro `BAN-L-01-F` tem aviso de localização pendente. O vínculo indica o 1º andar do Leme e a descrição cita o 2º. A confirmação do andar e da porta deve ser feita no local.
 
 ## Verificações e publicação
 

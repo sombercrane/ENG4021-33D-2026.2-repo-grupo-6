@@ -61,9 +61,18 @@ urlpatterns = [
     path('api/roteiro/', views_rotas.roteiro_mapa, name='roteiro_mapa'),
     path('api/locais-proximos/', views_mapa.locais_proximos, name='locais_proximos'),
     path('grade/', views.minha_grade, name='minha_grade'),
+    path('grade/recomendacao/', views.recomendacao_grade, name='recomendacao_grade'),
     path('grade/nova/', views.cadastrar_aula, name='cadastrar_aula'),
     path('grade/<int:pk>/editar/', views.editar_aula, name='editar_aula'),
     path('grade/<int:pk>/remover/', views.remover_aula, name='remover_aula'),
+    path('home.html', views_mapa.redirecionar_busca),
+    path('Mapa-HTML.html', views_mapa.redirecionar_busca),
+    path('search.html', views_mapa.redirecionar_busca),
+    path('Pesquisa-Sala-HTML.html', views_mapa.redirecionar_busca),
+    path('rdc.html', views.predio_por_sigla, {'sigla': 'RDC'}),
+    path('kennedy.html', views.predio_por_sigla, {'sigla': 'Kennedy'}),
+    path('HTML Tela Prédio Leme.html', views.predio_por_sigla, {'sigla': 'L'}),
+    path('HTML Tela Prédio IAG.html', views.predio_por_sigla, {'sigla': 'IAG'}),
 ]
 
 # Serve as imagens cadastradas (media/) apenas em desenvolvimento.

@@ -4,12 +4,18 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.views import LoginView
 from django.db import transaction
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
+from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
+from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters
+from django.views.decorators.http import require_http_methods
 
-from .forms import AulaForm
+from .forms import AulaForm, OrigemRotaMapaForm
+from .grade import aulas_do_usuario, estimativas_das_aulas, recomendar_aulas
 from .models import Aula, Espaco, Ponto, Predio
-from .plantas import dados_planta, marcador_planta
+from .plantas import marcador_planta, plantas_de_referencia
 from .rotas import ponto_interno
 
 
@@ -75,13 +81,13 @@ def detalhe_predio(request, id_predio):
         andar = next((item for item in andares if item.numero == 0), andares[0])
 
     espacos = pontos = ()
-    planta = None
+    planta = []
     if andar:
         espacos = andar.espacos.select_related('tipo', 'ponto_acesso__andar').order_by('nome', 'pk')
         pontos = andar.pontos.select_related('tipo_ponto').order_by('nome', 'pk')
+        planta = plantas_de_referencia(andar)
         if andar.imagem_mapa:
-            planta = dados_planta(andar)
-            planta["marcadores"] = [
+            planta[0]["marcadores"] = [
                 marcador_planta(local, "local", ponto=ponto_interno(local))
                 for local in (*espacos, *pontos)
             ]
@@ -92,7 +98,7 @@ def detalhe_predio(request, id_predio):
         'andar': andar,
         'espacos': espacos,
         'pontos': pontos,
-        'planta': [planta] if planta else [],
+        'planta': planta,
     })
 
 
@@ -135,17 +141,44 @@ def dados_mapa(request):
 
     return JsonResponse(dados, safe=False)
 
+@never_cache
 @login_required(login_url="login")
 def minha_grade(request):
-    aulas = (
-        Aula.objects.filter(usuario=request.user)
-        .select_related("sala__andar__predio", "sala__tipo")
-    )
+    aulas = list(aulas_do_usuario(request.user))
     return render(request, "grade.html", {
         "aulas": aulas,
+        "recomendacao": recomendar_aulas(aulas),
         "formulario": AulaForm(),
         "titulo": "Cadastrar aula",
     })
+
+
+@sensitive_post_parameters("origem_latitude", "origem_longitude")
+@never_cache
+@require_http_methods(["GET", "POST"])
+def recomendacao_grade(request):
+    if not request.user.is_authenticated:
+        return HttpResponse(status=204)
+
+    recomendacao = recomendar_aulas(aulas_do_usuario(request.user))
+    usuario = str(request.user.pk)
+    estimativas = {}
+    if request.method == "POST" and request.POST.get("usuario") == usuario:
+        formulario = OrigemRotaMapaForm(request.POST)
+        if formulario.is_valid():
+            estimativas = estimativas_das_aulas(recomendacao, **{
+                campo: formulario.cleaned_data[campo] for campo in ("origem", "acessivel")
+            })
+
+    return JsonResponse({
+        "html": render_to_string("grade/recomendacoes.html", {"recomendacao": recomendacao}, request),
+        "usuario": usuario,
+        "csrf": get_token(request),
+        "estimativas": estimativas,
+        "agora": recomendacao["agora"],
+        "atualizar_em_ms": recomendacao["atualizar_em_ms"],
+    })
+
 
 @login_required(login_url="login")
 def cadastrar_aula(request):
@@ -157,14 +190,16 @@ def cadastrar_aula(request):
         dados = formulario.cleaned_data
 
         with transaction.atomic():
-            for dia in dados["dias_semana"]:
+            for dia in sorted(set(dados["dias_semana"])):
                 Aula.objects.create(
                     usuario=request.user,
                     disciplina=dados["disciplina"],
+                    turma=dados["turma"],
                     dia_semana=dia,
                     horario_inicio=dados["horario_inicio"],
                     horario_fim=dados["horario_fim"],
                     sala=dados["sala"],
+                    codigo_sala=dados["codigo_sala"],
                 )
 
         return redirect("minha_grade")
@@ -191,6 +226,7 @@ def editar_aula(request, pk):
     return render(request, "grade.html", {
         "formulario": formulario,
         "titulo": "Editar aula",
+        "problema_sala": aula.problema_sala,
     })
 
 

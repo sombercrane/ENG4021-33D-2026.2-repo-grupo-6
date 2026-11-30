@@ -27,6 +27,7 @@
     const proximosResultado = porId('mapa-proximos-resultado');
     const modeloCartao = porId('mapa-cartao-local');
     const percurso = window.LocalizaPercurso;
+    const grade = window.LocalizaGrade;
     const siglas = {
         predio: 'PR', banheiro: 'WC', auditorio: 'AU', sala: 'SA', laboratorio: 'LB', biblioteca: 'BI',
         restaurante: 'AL', entrada: 'EN', elevador: '♿', rampa: '♿', escada: 'ES', outro: '•',
@@ -58,7 +59,7 @@
         estatico.hidden = modo !== 'campus' || Boolean(mapa);
         avisoTiles.hidden = modo !== 'campus' || !falhaTiles;
         googleMapa.hidden = modo !== 'google' || !googleDesenhado;
-        avisoGoogle.hidden = modo !== 'google' || !avisoGoogle.textContent;
+        avisoGoogle.hidden = !avisoGoogle.textContent;
         rotaResultado.hidden = modo === 'campus' && rotaGoogle;
         if (mapa && modo === 'campus') mapa.invalidateSize();
     }
@@ -201,31 +202,34 @@
 
     function reexibirSelecao() {
         if (!mapa) return;
-        for (const camada of [camadaCampus, camadaGps]) {
-            if (destino) camada.remove();
-            else camada.addTo(mapa);
-        }
+        if (destino) camadaCampus.remove();
+        else camadaCampus.addTo(mapa);
+        if (destino && origem?.id !== 'gps') camadaGps.remove();
+        else camadaGps.addTo(mapa);
         if (destino && pinFoco) {
             camadaCampus.removeLayer(pinFoco);
             pinFoco = null;
         }
         camadaPinos.clearLayers();
-        const local = destino || origem;
-        const coordenadas = destino ? coordenadasDoDestino() : origem?.coordenadas;
-        if (!coordenadas || local.id === 'gps') return;
-        const tipo = destino ? 'destino' : 'origem';
-        let rotulo = (destino ? 'Destino · ' : 'Origem · ') + local.nome;
-        if (local.aproximada) {
-            rotulo += destino && chegadaExterna ? ' (chegada do trecho externo)' : ' (referência aproximada)';
-        }
-        const texto = document.createElement('span');
-        texto.textContent = rotulo;
-        const pin = L.marker(coordenadas, {icon: icone(tipo), title: rotulo, zIndexOffset: 1200})
-            .bindTooltip(texto)
-            .addTo(camadaPinos);
-        pin.getElement()?.setAttribute('aria-label', rotulo);
-        if (destino) {
-            pin.bindPopup(() => criarCartao([local]), {maxWidth: 290});
+        const fim = coordenadasDoDestino();
+        const sobrepostos = fim && origem?.coordenadas?.join(',') === fim.join(',');
+        for (const [tipo, local, coordenadas] of [
+            ['origem', origem, origem?.coordenadas], ['destino', destino, fim],
+        ]) {
+            if (!coordenadas || local.id === 'gps') continue;
+            const ehDestino = tipo === 'destino';
+            let rotulo = (ehDestino ? 'Destino · ' : 'Origem · ') + local.nome;
+            if (local.aproximada) {
+                rotulo += ehDestino && chegadaExterna ? ' (chegada do trecho externo)' : ' (referência aproximada)';
+            }
+            const texto = document.createElement('span');
+            texto.textContent = rotulo;
+            const deslocamento = sobrepostos ? (ehDestino ? 15 : -15) : 0;
+            const pin = L.marker(coordenadas, {icon: icone(tipo, deslocamento), title: rotulo, zIndexOffset: 1200})
+                .bindTooltip(texto)
+                .addTo(camadaPinos);
+            pin.getElement()?.setAttribute('aria-label', rotulo);
+            if (ehDestino) pin.bindPopup(() => criarCartao([local]), {maxWidth: 290});
         }
     }
 
@@ -248,10 +252,14 @@
             }
             origens.set(origem.id, origem);
             avisoOrigem.textContent = 'Origem · ' + origem.nome + (origem.aproximada ? ' (referência aproximada)' : '');
+            if (usandoGps && Number.isFinite(origem.precisao)) {
+                avisoOrigem.textContent += ' (precisão aproximada de ' + Math.round(origem.precisao) + ' m)';
+            }
         } else {
             avisoOrigem.textContent = '';
         }
         seletorOrigem.value = local?.id ?? '';
+        grade?.guardarSelecao(origem, acessivel.checked);
         atualizarControles();
         if (destino) {
             calcularRota();
@@ -320,15 +328,21 @@
         const limites = linha.getBounds();
         const posicao = coordenadasDoDestino();
         if (posicao) limites.extend(posicao);
+        if (origem?.coordenadas) limites.extend(origem.coordenadas);
         mapa.fitBounds(limites, {padding: [32, 32], maxZoom: 18});
     }
 
     async function exibirGoogle(etapa, consulta) {
+        function mostrarCampus(mensagem) {
+            rotaGoogle = false;
+            googleDesenhado = false;
+            avisoGoogle.textContent = mensagem;
+            visao('campus');
+        }
         rotaGoogle = true;
         visao('google');
         if (!config.googleKey || etapa.caminho.length < 2) {
-            avisoGoogle.textContent = 'As instruções do Google Maps estão disponíveis no painel da rota.';
-            visao('google');
+            mostrarCampus('As instruções do Google Maps estão disponíveis no painel da rota.');
             return;
         }
         avisoGoogle.textContent = 'Carregando o mapa do percurso a pé…';
@@ -336,21 +350,19 @@
         try {
             window.gm_authFailure = () => {
                 if (consulta.signal.aborted) return;
-                googleDesenhado = false;
-                avisoGoogle.textContent = 'Mapa do Google indisponível. Consulte as instruções da rota.';
-                if (visualizacao === 'google') visao('google');
+                mostrarCampus('Mapa do Google indisponível. Consulte as instruções da rota.');
             };
             const api = await percurso.carregarGoogle(config.googleKey);
-            if (consulta.signal.aborted) return;
-            if (!api?.Map || avisoGoogle.textContent.startsWith('Mapa do Google indisponível')) return;
+            if (consulta.signal.aborted || !rotaGoogle) return;
             googleMapa.hidden = false;
-            percurso.desenharGoogle(api, googleMapa, etapa.caminho, coordenadasDoDestino());
+            const fim = destino.aproximada ? etapa.caminho.at(-1) : coordenadasDoDestino();
+            percurso.desenharGoogle(api, googleMapa, etapa.caminho, fim, origem);
             googleDesenhado = true;
             avisoGoogle.textContent = '';
         } catch {
             if (consulta.signal.aborted) return;
-            googleDesenhado = false;
-            avisoGoogle.textContent = 'Mapa do Google indisponível. Consulte as instruções da rota.';
+            mostrarCampus('Mapa do Google indisponível. Consulte as instruções da rota.');
+            return;
         }
         if (visualizacao === 'google') visao('google');
         else googleMapa.hidden = true;
@@ -380,14 +392,15 @@
                 indisponivel: acessivel.checked ? 'Não há rota acessível verificada para esta seleção.' : 'Não foi possível completar esta rota.',
             };
             rotaAviso.textContent = avisos[plano.estado];
+            grade?.informarRota(destino.id, plano);
             percurso.apresentar(rotaResultado, plano, mostrarPlantas);
             const externa = plano.etapas.find((etapa) => etapa.tipo === 'externo' && etapa.caminho);
-            chegadaExterna = externa?.caminho.at(-1);
+            chegadaExterna = externa?.provedor !== 'google' ? externa?.caminho.at(-1) : null;
             reexibirSelecao();
             if (externa?.provedor === 'google') exibirGoogle(externa, consulta);
             else if (externa) desenharCampus(externa);
             const interna = plano.etapas.find((etapa) => (
-                ['entrada', 'interno'].includes(etapa.tipo) && etapa.andares?.some((andar) => andar.imagem)
+                ['entrada', 'interno'].includes(etapa.tipo) && etapa.andares?.some((andar) => andar.imagem || andar.referencia)
             ));
             if (interna) mostrarPlantas(interna, false);
         } catch {
@@ -409,6 +422,7 @@
         atualizarControles();
     });
     acessivel.addEventListener('change', () => {
+        grade?.guardarSelecao(origem, acessivel.checked);
         atualizarControles();
         if (origem && destino) calcularRota();
     });
@@ -425,25 +439,31 @@
         if (escolhendoOrigem) elemento.scrollIntoView({block: 'nearest'});
     });
 
-    function atualizarGps(coords) {
-        gps = {id: 'gps', nome: 'Minha localização', coordenadas: [coords.latitude, coords.longitude]};
-        origens.set('gps', gps);
-        if (mapa) {
-            if (!pontoGps) {
-                pontoGps = L.marker(gps.coordenadas, {icon: icone('gps'), title: gps.nome, zIndexOffset: 1300})
-                    .bindTooltip(gps.nome).addTo(camadaGps);
-                circuloGps = L.circle(gps.coordenadas, {color: '#1f71b9', weight: 1, fillOpacity: 0.15, interactive: false})
-                    .addTo(camadaGps);
-            }
-            pontoGps.setLatLng(gps.coordenadas);
-            circuloGps.setLatLng(gps.coordenadas).setRadius(coords.accuracy);
-            if (!destino && centralizarGps && visualizacao === 'campus') mapa.setView(gps.coordenadas, 17);
+    function desenharGps() {
+        if (!mapa) return;
+        if (!pontoGps) {
+            pontoGps = L.marker(gps.coordenadas, {icon: icone('gps'), title: gps.nome, zIndexOffset: 1300})
+                .bindTooltip(gps.nome).addTo(camadaGps);
+            circuloGps = L.circle(gps.coordenadas, {color: '#1f71b9', weight: 1, fillOpacity: 0.15, interactive: false})
+                .addTo(camadaGps);
         }
+        pontoGps.setLatLng(gps.coordenadas);
+        circuloGps.setLatLng(gps.coordenadas).setRadius(gps.precisao);
+        if (!destino && centralizarGps && visualizacao === 'campus') mapa.setView(gps.coordenadas, 17);
+    }
+
+    function atualizarGps(coords) {
+        gps = {
+            id: 'gps', nome: 'Minha localização', coordenadas: [coords.latitude, coords.longitude],
+            precisao: coords.accuracy, instante: Date.now(),
+        };
+        origens.set('gps', gps);
+        desenharGps();
         centralizarGps = false;
         if (!usandoGps) return;
-        const moveu = origem?.id !== 'gps' || (
-            mapa && L.latLng(origem.coordenadas).distanceTo(gps.coordenadas) >= 25
-        );
+        const moveu = origem?.id !== 'gps' || (mapa
+            ? L.latLng(origem.coordenadas).distanceTo(gps.coordenadas) >= 25
+            : origem.coordenadas.join(',') !== gps.coordenadas.join(','));
         if (moveu) definirOrigem(gps, false);
         avisoOrigem.textContent = 'Origem · Minha localização (precisão aproximada de ' + Math.round(coords.accuracy) + ' m)';
     }
@@ -488,7 +508,7 @@
             if (consulta.signal.aborted) return;
             if (!resposta.ok) throw new Error(resultado.erro);
             if (resultado.estado !== 'ok') {
-                proximosResultado.textContent = 'Nenhum local desta categoria tem dados suficientes para a busca.';
+                proximosResultado.textContent = resultado.erro;
                 return;
             }
             const local = resultado.local;
@@ -505,7 +525,10 @@
             navegar.className = 'botao';
             navegar.textContent = 'Traçar rota';
             navegar.addEventListener('click', () => {
-                if (resultado.acessivel) acessivel.checked = true;
+                if (resultado.acessivel) {
+                    acessivel.checked = true;
+                    grade?.guardarSelecao(origem, true);
+                }
                 definirDestino(local);
             });
             const acoes = document.createElement('div');
@@ -607,6 +630,15 @@
         }
     });
 
+    portal.addEventListener('click', (evento) => {
+        const link = evento.target.closest('[data-ir-para-sala]');
+        if (!link || evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.altKey) return;
+        const sala = locais.get(link.dataset.irParaSala);
+        if (!sala) return;
+        evento.preventDefault();
+        definirDestino(sala);
+    });
+
     busca.addEventListener('input', () => {
         esconderSugestoes();
         if (busca.value.trim().length < 2) return;
@@ -686,5 +718,20 @@
     prepararResultados();
     filtrarAndares();
     visao('campus');
-    if (config.destino) definirDestino(config.destino, false);
+    const anterior = grade?.selecao();
+    acessivel.checked = Boolean(anterior?.acessivel);
+    if (anterior?.origem?.id === 'gps') {
+        gps = anterior.origem;
+        desenharGps();
+    }
+    const origemAnterior = anterior?.origem;
+    definirOrigem(origens.get(origemAnterior?.id) || locais.get(origemAnterior?.id) || origemAnterior || null, false);
+    if (config.destino) {
+        definirDestino(config.destino, false);
+        calcularRota();
+        if (location.hash === '#mapa-navegacao') {
+            porId('mapa-navegacao').scrollIntoView({block: 'nearest'});
+            if (!origem) seletorOrigem.focus({preventScroll: true});
+        }
+    }
 })();

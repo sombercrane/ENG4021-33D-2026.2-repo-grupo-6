@@ -15,6 +15,7 @@
 <script defer src="{% static 'vendor/leaflet/leaflet.js' %}"></script>
 <script defer src="{% static 'js/planta.js' %}"></script>
 <script defer src="{% static 'js/mapa-percurso.js' %}"></script>
+<script defer src="{% static 'js/grade.js' %}"></script>
 <script defer src="{% static 'js/mapa-leaflet.js' %}"></script>
 {% endblock %}
 
@@ -45,13 +46,7 @@
         <a class="mapa-limpar" id="mapa-limpar-filtros" href="{% url 'mapa' %}">Limpar filtros</a>
       </details>
     </form>
-    {% if proxima_aula %}
-    <p class="mapa-destaque">
-      <strong>{% if proxima_aula.em_andamento %}Aula em andamento{% else %}Próxima aula{% endif %}</strong><br>
-      {{ proxima_aula.aula.disciplina }} · {{ proxima_aula.inicio|date:"l, H:i" }} ·
-      <a href="{% url 'mapa' %}?destino=espaco-{{ proxima_aula.aula.sala_id }}">{{ proxima_aula.aula.sala.nome }}</a>
-    </p>
-    {% endif %}
+    {% include "grade/painel.html" %}
   </section>
 
   <section class="mapa-coluna" aria-label="Mapa do campus">

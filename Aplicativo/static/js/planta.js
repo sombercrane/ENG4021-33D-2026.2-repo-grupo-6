@@ -65,11 +65,20 @@
             conteudo.replaceChildren();
             const aviso = elemento('p', '', 'planta-nota');
             aviso.setAttribute('role', 'status');
+            if (andar.referencia) {
+                const link = elemento('a', andar.titulo_referencia);
+                link.href = andar.referencia;
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                conteudo.append(link);
+            }
             if (andar.imagem) {
                 const figura = elemento('figure', '', 'planta-figura');
                 const imagem = elemento('img');
                 imagem.alt = 'Planta de ' + andar.nome;
-                imagem.addEventListener('load', () => desenhar(andar, figura, imagem, aviso));
+                if (!andar.somente_referencia) {
+                    imagem.addEventListener('load', () => desenhar(andar, figura, imagem, aviso));
+                }
                 imagem.addEventListener('error', () => {
                     figura.remove();
                     aviso.textContent = 'A imagem da planta está indisponível.';
@@ -77,7 +86,7 @@
                 figura.append(imagem);
                 conteudo.append(figura);
                 imagem.src = andar.imagem;
-            } else {
+            } else if (!andar.referencia) {
                 aviso.textContent = 'Planta indisponível para ' + andar.nome + '.';
             }
             conteudo.append(aviso);

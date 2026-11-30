@@ -1,16 +1,34 @@
 from math import isfinite
+from urllib.parse import urlsplit
 
 from .rotas import ponto_interno
 
 
 def dados_planta(andar):
+    publicada = urlsplit(andar.planta_publicada)
+    referencia = andar.planta_publicada if publicada.scheme in ("http", "https") and publicada.netloc else ""
+    imagem_local = andar.imagem_mapa.url if andar.imagem_mapa else ""
+    imagem_publicada = referencia if publicada.path.lower().endswith((".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg")) else ""
     return {
         "id": andar.pk,
         "nome": andar.nome,
-        "imagem": andar.imagem_mapa.url if andar.imagem_mapa else "",
+        "imagem": imagem_local or imagem_publicada,
+        "referencia": referencia,
+        "titulo_referencia": andar.titulo_planta_publicada or "Planta institucional de referência",
+        "somente_referencia": bool(referencia and not imagem_local),
         "linhas": [],
         "marcadores": [],
     }
+
+
+def plantas_de_referencia(*andares):
+    plantas = {}
+    for andar in andares:
+        if andar is not None and andar.pk not in plantas:
+            planta = dados_planta(andar)
+            if planta["imagem"] or planta["referencia"]:
+                plantas[andar.pk] = planta
+    return list(plantas.values())
 
 
 def posicao_planta(local):

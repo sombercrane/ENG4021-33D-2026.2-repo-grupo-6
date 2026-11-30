@@ -1,0 +1,26 @@
+{% load tz %}
+{% timezone "America/Sao_Paulo" %}
+    {% if recomendacao.atuais or recomendacao.proximas %}
+        <h2>Agenda de aulas</h2>
+        {% if recomendacao.conflito %}
+            <p class="grade-alerta">Há aulas com horários sobrepostos. Escolha para qual sala deseja ir.</p>
+        {% endif %}
+        <p class="grade-nota" data-grade-origem hidden></p>
+        {% if recomendacao.atuais %}
+            <h3>{% if recomendacao.atuais|length == 1 %}Aula em andamento{% else %}Aulas em andamento{% endif %}</h3>
+            {% for ocorrencia in recomendacao.atuais %}
+                {% include "grade/ocorrencia.html" %}
+            {% endfor %}
+        {% endif %}
+        {% if recomendacao.proximas %}
+            <h3>{% if recomendacao.proximas|length == 1 %}Próxima aula{% else %}Próximas aulas{% endif %}</h3>
+            {% for ocorrencia in recomendacao.proximas %}
+                {% include "grade/ocorrencia.html" %}
+            {% endfor %}
+        {% endif %}
+    {% else %}
+        <h2>Agenda de aulas</h2>
+        <p>Você ainda não tem aulas na agenda.</p>
+        <a href="{% url 'minha_grade' %}#cadastro-aula">Preencher minha grade</a>
+    {% endif %}
+{% endtimezone %}

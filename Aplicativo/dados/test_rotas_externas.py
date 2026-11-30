@@ -149,7 +149,7 @@ class IntegracaoRotaExternaTests(TestCase):
         calcular.assert_not_called()
 
     @patch("dados.views_rotas.calcular_rota_externa")
-    def test_acessibilidade_e_verificada_apenas_no_trecho_interno(self, calcular):
+    def test_rota_acessivel_sem_malha_verificada_nao_usa_google(self, calcular):
         calcular.return_value = self.resultado_externo
         self.sala.acessivel = True
         self.sala.save(update_fields=["acessivel"])
@@ -158,13 +158,15 @@ class IntegracaoRotaExternaTests(TestCase):
         resposta = self.client.post(self.url, {
             **self.selecao, "chegada": self.acesso.pk, "calcular": "1", "acessivel": "on",
         })
-        self.assertContains(resposta, "Percurso interno acessível")
-        self.assertContains(resposta, "A acessibilidade do trecho externo não pôde ser confirmada.")
-        self.assertContains(resposta, "Elevador norte")
+        self.assertContains(resposta, "Não há percurso externo com acessibilidade verificada")
+        self.assertNotContains(resposta, "Percurso interno acessível</h2>")
+        calcular.assert_not_called()
 
     @patch("dados.views_rotas.calcular_rota_externa")
     def test_mantem_opcao_acessivel_no_link_quando_nao_ha_acesso(self, calcular):
         calcular.return_value = self.resultado_externo
+        self.sala.acessivel = True
+        self.sala.save(update_fields=["acessivel"])
         self.acesso.delete()
         resposta = self.client.post(self.url, {**self.selecao, "calcular": "1", "acessivel": "on"})
         self.assertContains(resposta, "não permitem confirmar um percurso interno acessível")

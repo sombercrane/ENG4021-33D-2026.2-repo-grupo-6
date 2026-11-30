@@ -1,5 +1,4 @@
 import re
-from datetime import datetime, timedelta
 from unicodedata import combining, normalize
 
 from django.conf import settings
@@ -8,14 +7,14 @@ from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
-from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_POST
 from django.views.decorators.vary import vary_on_headers
 
 from .forms import CATEGORIAS, CATEGORIAS_PROXIMAS, LocaisProximosForm, PesquisaMapaForm
-from .models import AcessoExterno, Aula, Espaco, Ponto, Predio
+from .grade import aulas_do_usuario, recomendar_aulas
+from .models import AcessoExterno, Espaco, Ponto, Predio
 from .roteiro import Planejador, chave_local, local_por_chave, nome_local, predio_do_local, referencia_mapa
 from .rotas_externas import coordenadas_validas, distancia_entre_coordenadas
 
@@ -83,10 +82,13 @@ def _cartao(local, *, andar_selecionado=None):
     coordenadas, aproximada = referencia_mapa(local)
     predio_nome = predio.nome if predio and not isinstance(local, Predio) else ""
     andar_nome = andar.nome if andar else ""
+    descricao = getattr(local, "descricao", "")
+    if isinstance(local, Espaco) and local.observacoes:
+        descricao = "\n".join(filter(None, (descricao, local.observacoes)))
     return {
         "id": chave, "destino": chave, "nome": nome_local(local), "tipo": tipo, "pin": pin, "codigo": codigo,
         "predio": predio_nome, "andar": andar_nome, "url": url, "foto": foto,
-        "descricao": getattr(local, "descricao", ""), "acessivel": acesso,
+        "descricao": descricao, "acessivel": acesso,
         "detalhe": " · ".join(valor for valor in (codigo, predio_nome, andar_nome) if valor),
         "coordenadas": coordenadas, "no_mapa": coordenadas is not None, "aproximada": aproximada,
     }
@@ -171,23 +173,7 @@ def _catalogo(dados):
     return [item for _, item in encontrados], list(grupos.values())
 
 
-def _proxima_aula(usuario):
-    agora = timezone.localtime()
-    escolhida = None
-    for aula in Aula.objects.filter(usuario=usuario).select_related("sala__andar__predio"):
-        dia = agora.date() + timedelta(days=(aula.dia_semana - agora.weekday()) % 7)
-        inicio = datetime.combine(dia, aula.horario_inicio, tzinfo=agora.tzinfo)
-        fim = datetime.combine(dia, aula.horario_fim, tzinfo=agora.tzinfo)
-        if fim <= agora:
-            inicio += timedelta(days=7)
-        if escolhida is None or inicio < escolhida[0]:
-            escolhida = (inicio, aula)
-    if escolhida:
-        inicio, aula = escolhida
-        return {"aula": aula, "inicio": inicio, "em_andamento": inicio <= agora}
-    return None
-
-
+@never_cache
 @require_GET
 @vary_on_headers("Accept")
 def mapa(request):
@@ -211,7 +197,7 @@ def mapa(request):
         })
     destino = local_por_chave(request.GET.get("destino", ""))
     return render(request, "Mapa-HTML.html", contexto | {
-        "proxima_aula": _proxima_aula(request.user) if request.user.is_authenticated else None,
+        "recomendacao": recomendar_aulas(aulas_do_usuario(request.user)) if request.user.is_authenticated else None,
         "demo": Predio.objects.filter(sigla="DEMO", nome="Prédio de demonstração").first(),
         "categorias_proximas": CATEGORIAS_PROXIMAS,
         "mapa_config": {
@@ -266,6 +252,7 @@ def banheiro_proximo(request):
         "estado": "ok",
         "predio": predio["nome"],
         "distancia_metros": round(distancia_entre_coordenadas(origem, (predio["latitude"], predio["longitude"]))),
+        "por_percurso": False,
         "locais": predio["locais"],
     })
 
@@ -298,12 +285,16 @@ def locais_proximos(request):
         plano = planejador.calcular(origem, local, incluir_plantas=False)
         if plano["estado"] == "ok":
             por_percurso.append((plano["distancia_m"], item, plano["duracao_segundos"]))
-        elif referencia and item["coordenadas"]:
+        elif not planejador.acessivel and referencia and item["coordenadas"]:
             distancia = distancia_entre_coordenadas(referencia, item["coordenadas"])
             por_referencia.append((distancia, item, None))
     resultados = por_percurso or por_referencia
     if not resultados:
-        return JsonResponse({"estado": "sem_local"})
+        erro = (
+            "Nenhum local desta categoria tem percurso acessível verificado a partir da origem."
+            if planejador.acessivel else "Nenhum local desta categoria tem dados suficientes para a busca."
+        )
+        return JsonResponse({"estado": "sem_local", "erro": erro})
     distancia, local, duracao = min(resultados, key=lambda resultado: (resultado[0], resultado[1]["nome"]))
     return JsonResponse({
         "estado": "ok", "local": local, "distancia_m": round(distancia),
