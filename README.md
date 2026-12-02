@@ -16,6 +16,8 @@ Set-Location Aplicativo
 
 Escolha uma entrada do campus ou use **Minha localização**. Pesquise `S23`, selecione o laboratório e clique em **Traçar rota**. A seleção da segunda ponta inicia o cálculo. O mapa mostra o percurso externo e o painel segue com as instruções de chegada e as plantas cadastradas. Use **Rota acessível** para recalcular com os caminhos verificados. [Abrir o mapa local](http://127.0.0.1:8000/)
 
+Se o trecho acessível ficar indisponível a partir do GPS, o painel pode sugerir uma portaria a até 30 m. Use **Usar esta portaria** para recalcular a partir dela se você estiver nesse acesso.
+
 O comando opcional `manage.py preparar_demonstracao` monta um exemplo interno fictício em separado. No link **Abrir prédio fictício de demonstração**, escolha **Planejar trajeto no prédio**, a entrada **Entrada de demonstração** e a sala `DEMO101`. O percurso acessível passa pelo elevador.
 
 ## Minha grade
@@ -60,9 +62,13 @@ O mapa usa as referências dos prédios para exibir locais internos sem coordena
 
 A malha local do OpenStreetMap permite calcular trajetos convencionais nas vias mapeadas do campus. O Google Routes, quando configurado, amplia a cobertura. A ligação detalhada com o prédio depende dos acessos registrados e das conexões internas validadas. [Fontes e cobertura das rotas externas](documentacao/docs/Integracao-API-Google-Maps.md)
 
+Em **Espaços** no Django Admin, use **Publicado** para controlar a presença no catálogo e nos percursos. O cadastro `BAN-L-01-F` está em revisão porque o vínculo aponta para o 1º andar e a descrição indica o 2º. Confirme o pavimento antes de republicá-lo.
+
 ### Dados de campo pendentes
 
-As salas `L120` e `L122` ficam no 1º andar do Cardeal Leme, um pavimento acima do térreo dos pilotis. Para fechar o percurso real, ainda é preciso cadastrar o acesso exato na região dos pilotis, ligá-lo a um ponto interno e verificar a ligação desde a entrada do campus. A partir dos pilotis, faltam o ponto da porta de cada sala e as conexões medidas e validadas, incluindo a subida. Para confirmar a rota acessível, verifique os acessos, as rampas, os elevadores e a passagem pelos demais trechos. [Orientação de chegada e planta parcial do Leme](documentacao/Relatorio-revisao-Localiza-PUC.md#interface-compartilhada-e-percurso-interno)
+As salas `L120` e `L122` ficam no 1º andar do Cardeal Leme. A chegada usa o hall dos elevadores nos pilotis, ao lado do Bar das Freiras. Para fechar o roteiro, registre o ponto exato de entrada, a ligação com as portarias, a subida, as curvas dos corredores e a porta de cada sala. Meça os trechos e confirme as condições de passagem antes de validar o percurso acessível. [Referência do hall](https://www.mat.puc-rio.br/informacoes) · [Planta parcial do 1º andar](https://www.maxwell.vrac.puc-rio.br/23357/23357_6.PDF#page=21)
+
+O IMA, o Padre Pedro Velloso e o Van de Graaff têm posições aproximadas com base nos contornos no OpenStreetMap. A malha já permite chegar à região do IMA e do Padre Pedro Velloso. O Van de Graaff precisa de uma ligação entre a via mapeada e a entrada, e o Edifício Metro ainda precisa de coordenadas. [IMA](https://www.openstreetmap.org/way/608542293) · [Padre Pedro Velloso](https://www.openstreetmap.org/way/308958460) · [Van de Graaff](https://www.openstreetmap.org/way/308926691)
 
 O registro `BAN-L-01-F` tem aviso de localização pendente. O vínculo indica o 1º andar do Leme e a descrição cita o 2º. A confirmação do andar e da porta deve ser feita no local.
 

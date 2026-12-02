@@ -8,9 +8,9 @@ from django.views.decorators.http import require_GET, require_POST
 
 from .forms import RotaExternaForm, RotaInternaForm, RotaMapaForm
 from .models import Espaco, Ponto, Predio
-from .plantas import plantas_de_referencia, plantas_do_percurso
-from .roteiro import OrigemMapa, Planejador, TOLERANCIA_DE_LIGACAO_M, local_por_chave
-from .rotas import calcular_rota_interna, orientacao_de_pavimento
+from .plantas import planta_para_localizacao, plantas_do_percurso
+from .roteiro import OrigemMapa, Planejador, TOLERANCIA_DE_LIGACAO_M, local_por_chave, sugerir_entrada_campus
+from .rotas import calcular_rota_interna, orientacoes_no_predio
 from .rotas_externas import (
     RotaExternaIndisponivel,
     calcular_rota_externa,
@@ -22,11 +22,11 @@ from .rotas_externas import (
 def contexto_percurso(origem, destino, *, acessivel):
     trechos = calcular_rota_interna(origem, destino, acessivel=acessivel)
     if trechos is None:
-        plantas = plantas_de_referencia(origem.andar, destino.andar)
-        orientacao = orientacao_de_pavimento(destino.andar, origem.andar)
+        plantas = [planta_para_localizacao(destino.andar)]
+        orientacao = orientacoes_no_predio(destino.andar, origem.andar)
     else:
         plantas = plantas_do_percurso(origem, destino, trechos)
-        orientacao = ""
+        orientacao = {}
     return {
         "origem": origem,
         "destino": destino,
@@ -34,7 +34,7 @@ def contexto_percurso(origem, destino, *, acessivel):
         "distancia_m": sum(trecho.conexao.distancia_m for trecho in trechos) if trechos is not None else None,
         "acessivel": acessivel,
         "plantas_do_percurso": plantas,
-        "orientacao_andar": orientacao,
+        **orientacao,
     }
 
 
@@ -72,7 +72,14 @@ def roteiro_mapa(request):
 
     dados = formulario.cleaned_data
     planejador = Planejador(acessivel=dados["acessivel"])
-    return JsonResponse(planejador.calcular(dados["origem"], dados["destino"]))
+    plano = planejador.calcular(dados["origem"], dados["destino"])
+    if dados["acessivel"] and request.POST.get("origem") == "gps" and any(
+        etapa["tipo"] == "externo" and "erro" in etapa for etapa in plano["etapas"]
+    ):
+        entrada = sugerir_entrada_campus(dados["origem"])
+        if entrada is not None:
+            plano["entrada_sugerida"] = entrada
+    return JsonResponse(plano)
 
 
 @require_GET

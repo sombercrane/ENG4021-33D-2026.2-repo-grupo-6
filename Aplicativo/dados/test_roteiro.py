@@ -7,7 +7,7 @@ from django.urls import reverse
 
 from .malha_osm import CaminhoMapeado
 from .models import AcessoExterno, Andar, Conexao, ConexaoExterna, Espaco, Ponto, Predio, TipoEspaco, TipoPonto
-from .roteiro import chave_local, coordenadas_local
+from .roteiro import chave_local, coordenadas_local, referencia_mapa
 from .rotas_externas import RotaExterna, RotaExternaIndisponivel, distancia_entre_coordenadas
 
 
@@ -251,6 +251,26 @@ class RoteiroMapaTests(TestCase):
         modo_acessivel = self.calcular(self.portaria, s23, acessivel="on")
         self.assertNotIn("caminho", modo_acessivel["etapas"][0])
 
+    def test_gps_proximo_sugere_portaria_para_confirmar_a_origem_acessivel(self):
+        latitude, longitude = coordenadas_local(self.portaria)
+        dados = {
+            "origem": "gps", "origem_latitude": latitude + 0.00004, "origem_longitude": longitude,
+            "destino": chave_local(self.alvo), "acessivel": "on",
+        }
+        plano = self.client.post(self.url, dados).json()
+        self.assertEqual(plano["estado"], "parcial")
+        self.assertIn("erro", plano["etapas"][0])
+        self.assertEqual(plano["entrada_sugerida"], {
+            "id": chave_local(self.portaria), "nome": self.portaria.nome, "distancia_m": 4,
+            "acessibilidade_verificada": True,
+        })
+        self.assertEqual(self.calcular(self.portaria, self.alvo, acessivel="on")["estado"], "ok")
+
+        for alteracao in ({"origem_latitude": latitude + 0.001}, {"origem": "mapa"}, {"acessivel": ""}):
+            with self.subTest(alteracao=alteracao):
+                plano = self.client.post(self.url, dados | alteracao).json()
+                self.assertNotIn("entrada_sugerida", plano)
+
     def test_gps_liga_caminho_mapeado_a_entrada_com_tracado_interno(self):
         self.porta_a.latitude, self.porta_a.longitude = "-22.9793659", "-43.2323898"
         self.porta_a.save(update_fields=["latitude", "longitude"])
@@ -338,7 +358,7 @@ class RoteiroMapaTests(TestCase):
 
 @override_settings(GOOGLE_ROUTES_API_KEY="")
 class CoberturaDoCatalogoTests(TestCase):
-    def test_l120_e_um_pavimento_acima_do_terreo(self):
+    def test_l120_orienta_subida_ao_primeiro_andar(self):
         sala = Espaco.objects.get(codigo="L120")
         self.assertEqual((sala.andar.predio.sigla, sala.andar.numero), ("L", 1))
         self.assertIsNone(sala.ponto_acesso_id)
@@ -349,7 +369,7 @@ class CoberturaDoCatalogoTests(TestCase):
         self.assertEqual(plano["estado"], "parcial")
         interna = plano["etapas"][-1]
         self.assertIn("1º andar - Leme", interna["destino"])
-        self.assertIn("um pavimento acima do térreo", interna["orientacao_andar"])
+        self.assertEqual(interna["orientacao_andar"], "Suba até o 1º andar.")
         self.assertIn("porta deste espaço", interna["erro"])
         self.assertNotIn("distancia_m", interna)
         planta, = interna["andares"]
@@ -363,7 +383,7 @@ class CoberturaDoCatalogoTests(TestCase):
             "origem": entrada_interna.pk, "destino": chave_local(sala),
         })
         self.assertContains(rota, "Térreo (pilotis) - Leme")
-        self.assertContains(rota, "um pavimento acima do térreo")
+        self.assertContains(rota, "Suba até o 1º andar.")
         self.assertContains(rota, "#page=21")
 
     def test_l122_exibe_orientacao_para_o_andar_e_indica_a_lacuna_ate_a_porta(self):
@@ -378,10 +398,33 @@ class CoberturaDoCatalogoTests(TestCase):
         self.assertEqual(plano["estado"], "parcial")
         self.assertTrue(externa["caminho"])
         self.assertIn("L122", interna["destino"])
-        self.assertIn("1º andar", interna["orientacao"])
-        self.assertIn("Auditório Padre Anchieta", interna["orientacao"])
+        self.assertEqual(interna["orientacao_andar"], "Suba até o 1º andar.")
+        self.assertIn("Bar das Freiras", interna["orientacao"])
+        self.assertIn("Carga Nobre", interna["orientacao"])
         self.assertIn("porta", interna["erro"])
         self.assertNotIn("distancia_m", interna)
+
+    def test_l222_indica_os_marcos_na_ordem_do_percurso(self):
+        sala = Espaco.objects.get(codigo="L222")
+        entrada = AcessoExterno.objects.get(nome__startswith="Entrada 1")
+        destino = chave_local(sala)
+        resposta = self.client.post(reverse("roteiro_mapa"), {"origem": chave_local(entrada), "destino": destino})
+        externa, interna = resposta.json()["etapas"]
+        self.assertEqual(resposta.json()["estado"], "parcial")
+        self.assertTrue(externa["caminho"])
+        chegada, pavimento, referencia = interna["orientacoes"]
+        self.assertIn("Bar das Freiras", chegada["texto"])
+        self.assertEqual(chegada["fonte"], "https://www.mat.puc-rio.br/informacoes")
+        self.assertEqual(pavimento["texto"], "Suba até o 2º andar.")
+        self.assertIn("L251", referencia["texto"])
+        self.assertTrue(referencia["fonte"].endswith("/ContatoFaleConosco.aspx"))
+        self.assertIn("porta deste espaço", interna["erro"])
+        self.assertNotIn("distancia_m", interna)
+
+        origem_no_andar = Espaco.objects.get(codigo="L238")
+        resposta = self.client.post(reverse("roteiro_mapa"), {"origem": chave_local(origem_no_andar), "destino": destino})
+        interna, = resposta.json()["etapas"]
+        self.assertEqual(interna["orientacoes"], [referencia])
 
     def test_banheiro_do_frings_usa_a_referencia_da_ala_correta(self):
         destino = Espaco.objects.get(codigo="BAN-F-01-F")
@@ -395,6 +438,9 @@ class CoberturaDoCatalogoTests(TestCase):
         self.assertIn("Ala Frings", externa["destino"])
         self.assertGreaterEqual(len(externa["caminho"]), 2)
         self.assertIn("1º andar - Frings", interna["destino"])
+        chegada, pavimento = interna["orientacoes"]
+        self.assertIn("Banco Itaú", chegada["texto"])
+        self.assertEqual(pavimento["texto"], "Suba até o 1º andar.")
 
     def test_os_auditorios_b6_e_b8_ficam_nos_andares_correspondentes(self):
         auditórios = Espaco.objects.filter(andar__predio__sigla="F", codigo__in=("B6-F", "B8-F"))
@@ -402,13 +448,19 @@ class CoberturaDoCatalogoTests(TestCase):
             ("B6-F", 6, None), ("B8-F", 8, None),
         ])
 
-    def test_malha_mapeada_liga_as_entradas_aos_destinos_do_catalogo(self):
+    def test_malha_mapeada_liga_as_entradas_aos_destinos_com_coordenadas(self):
         entradas = list(AcessoExterno.objects.filter(ponto__isnull=True))
-        destinos = [*Predio.objects.all(), *Espaco.objects.all()]
+        fora_da_malha = "Edifício Van de Graaff / Padre Roser"
+        destinos = [
+            *Predio.objects.exclude(nome=fora_da_malha),
+            *Espaco.objects.filter(publicado=True).exclude(andar__predio__nome=fora_da_malha),
+        ]
         self.assertGreaterEqual(len(entradas), 2)
 
         for entrada in entradas:
             for destino in destinos:
+                if referencia_mapa(destino)[0] is None:
+                    continue
                 with self.subTest(origem=entrada.nome, destino=destino.nome):
                     resposta = self.client.post(reverse("roteiro_mapa"), {
                         "origem": chave_local(entrada), "destino": chave_local(destino),
@@ -434,7 +486,11 @@ class CoberturaDoCatalogoTests(TestCase):
         self.assertIn("Espaço Academy", interna["destino"])
         self.assertIn("3º andar", interna["orientacao"])
         self.assertIn("Ginásio", interna["orientacao"])
-        self.assertNotIn("andares", interna)
+        andar, = interna["andares"]
+        self.assertEqual(andar["id"], academy.andar_id)
+        self.assertIn(academy.andar_id, [pavimento["id"] for pavimento in andar["pavimentos"]])
+        self.assertFalse(andar["imagem"])
+        self.assertFalse(andar["linhas"])
 
     def test_salas_adicionadas_ao_rdc_respeitam_o_andar_documentado(self):
         espacos = Espaco.objects.filter(andar__predio__sigla="RDC", codigo__in=("S10", "S11", "T01", "T04"))

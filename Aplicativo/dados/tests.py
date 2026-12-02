@@ -25,7 +25,10 @@ class VisualizacaoAndarTests(TestCase):
         resposta = self.client.get(self.url)
         self.assertEqual(resposta.context["andar"], self.terreo)
         self.assertContains(resposta, "Sala do térreo")
-        self.assertContains(resposta, "Planta indisponível para este andar.")
+        self.assertContains(resposta, "Esquema de pavimentos")
+        self.assertContains(resposta, f'href="{self.url}?andar={self.terreo.pk}" aria-current="true"')
+        self.assertEqual([item["id"] for item in resposta.context["pavimentos"]], [self.primeiro.pk, self.terreo.pk])
+        self.assertFalse(resposta.context["planta"])
         self.assertContains(resposta, "Nenhum ponto de interesse cadastrado neste andar.")
         self.assertNotContains(resposta, "Sala de estudos")
 
@@ -45,4 +48,4 @@ class VisualizacaoAndarTests(TestCase):
 
     def test_espaco_leva_ao_seu_andar(self):
         resposta = self.client.get(reverse("detalhe_espaco", args=[self.sala.pk]))
-        self.assertContains(resposta, f'{self.url}?andar={self.terreo.pk}')
+        self.assertContains(resposta, f'href="{self.url}?andar={self.terreo.pk}" aria-current="true"')

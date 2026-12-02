@@ -124,6 +124,7 @@ class RotasInternasTests(TestCase):
         resposta = self.client.get(self.url, {"origem": self.entrada.pk, "destino": f"espaco-{sala.pk}"})
         self.assertContains(resposta, "Andar do destino")
         self.assertContains(resposta, f'?andar={self.segundo.pk}')
+        self.assertContains(resposta, "Orientações de chegada")
         self.assertNotContains(resposta, 'class="rota-etapas"')
 
     def test_destino_pre_selecionado_e_id_invalido(self):

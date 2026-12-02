@@ -15,7 +15,8 @@ from django.views.decorators.http import require_http_methods
 from .forms import AulaForm, OrigemRotaMapaForm
 from .grade import aulas_do_usuario, estimativas_das_aulas, recomendar_aulas
 from .models import Aula, Espaco, Ponto, Predio
-from .plantas import marcador_planta, plantas_de_referencia
+from .plantas import dados_planta, esquema_de_pavimentos, marcador_planta
+from .roteiro import coordenadas_local
 from .rotas import ponto_interno
 
 
@@ -52,11 +53,11 @@ def logout_view(request):
 
 
 def detalhe_espaco(request, pk):
-    espacos = Espaco.objects.select_related("andar__predio", "tipo")
+    espacos = Espaco.objects.filter(publicado=True).select_related("andar__predio", "tipo")
     espaco = get_object_or_404(espacos, pk=pk)
 
     outros_espacos = (
-        Espaco.objects.filter(andar_id=espaco.andar_id)
+        Espaco.objects.filter(andar_id=espaco.andar_id, publicado=True)
         .exclude(pk=espaco.pk)
         .select_related("tipo")
         .order_by("nome", "pk")[:4]
@@ -65,6 +66,7 @@ def detalhe_espaco(request, pk):
     return render(request, "espaco.html", {
         "espaco": espaco,
         "outros_espacos": outros_espacos,
+        "pavimentos": esquema_de_pavimentos(espaco.andar.predio_id),
     })
 
 
@@ -83,18 +85,21 @@ def detalhe_predio(request, id_predio):
     espacos = pontos = ()
     planta = []
     if andar:
-        espacos = andar.espacos.select_related('tipo', 'ponto_acesso__andar').order_by('nome', 'pk')
+        espacos = andar.espacos.filter(publicado=True).select_related('tipo', 'ponto_acesso__andar').order_by('nome', 'pk')
         pontos = andar.pontos.select_related('tipo_ponto').order_by('nome', 'pk')
-        planta = plantas_de_referencia(andar)
+        desenho = dados_planta(andar)
+        if desenho["imagem"] or desenho["referencia"]:
+            planta = [desenho]
         if andar.imagem_mapa:
-            planta[0]["marcadores"] = [
+            desenho["marcadores"] = [
                 marcador_planta(local, "local", ponto=ponto_interno(local))
                 for local in (*espacos, *pontos)
             ]
 
     return render(request, 'base_predio.html', {
         'predio': predio,
-        'andares': andares,
+        'tem_referencia_mapa': coordenadas_local(predio) is not None,
+        'pavimentos': esquema_de_pavimentos(predio.pk, andares=andares),
         'andar': andar,
         'espacos': espacos,
         'pontos': pontos,
@@ -103,9 +108,9 @@ def detalhe_predio(request, id_predio):
 
 
 def dados_mapa(request):
-    espacos = Espaco.objects.select_related(
+    espacos = Espaco.objects.filter(publicado=True).select_related(
         "andar__predio", "tipo"
-    ).all()
+    )
 
     pontos = Ponto.objects.select_related(
         "andar__predio", "tipo_ponto"

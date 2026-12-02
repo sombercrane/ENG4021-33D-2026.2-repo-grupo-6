@@ -45,6 +45,29 @@
         }
     }
 
+    function esquemaDePavimentos(andar) {
+        const figura = elemento('figure', '', 'pavimentos');
+        const legenda = elemento('figcaption');
+        legenda.append(
+            elemento('strong', 'Esquema de pavimentos'),
+            elemento('small', 'Localização por andar · sem escala'),
+        );
+        const lista = elemento('ol', '', 'pavimentos-lista');
+        lista.setAttribute('role', 'list');
+        for (const pavimento of andar.pavimentos) {
+            const linha = elemento('li');
+            if (pavimento.numero === 0) linha.className = 'pavimento-terreo';
+            if (pavimento.numero < 0) linha.className = 'pavimento-subsolo';
+            const link = elemento('a', pavimento.nome);
+            link.href = pavimento.url;
+            if (pavimento.id === andar.id) link.setAttribute('aria-current', 'true');
+            linha.append(link);
+            lista.append(linha);
+        }
+        figura.append(legenda, lista);
+        return figura;
+    }
+
     function renderizar(container, andares) {
         const conteudo = elemento('div');
         container.replaceChildren();
@@ -63,14 +86,17 @@
 
         function mostrarAndar(andar) {
             conteudo.replaceChildren();
+            const detalhes = elemento('div');
+            const rotulos = andar.marcadores.filter((local) => tipos[local.tipo]);
             const aviso = elemento('p', '', 'planta-nota');
             aviso.setAttribute('role', 'status');
+            if (andar.pavimentos.length) conteudo.append(esquemaDePavimentos(andar));
             if (andar.referencia) {
                 const link = elemento('a', andar.titulo_referencia);
                 link.href = andar.referencia;
                 link.target = '_blank';
                 link.rel = 'noopener noreferrer';
-                conteudo.append(link);
+                detalhes.append(link);
             }
             if (andar.imagem) {
                 const figura = elemento('figure', '', 'planta-figura');
@@ -84,18 +110,16 @@
                     aviso.textContent = 'A imagem da planta está indisponível.';
                 });
                 figura.append(imagem);
-                conteudo.append(figura);
+                detalhes.append(figura, aviso);
                 imagem.src = andar.imagem;
-            } else if (!andar.referencia) {
-                aviso.textContent = 'Planta indisponível para ' + andar.nome + '.';
             }
-            conteudo.append(aviso);
-            const rotulos = andar.marcadores.filter((local) => tipos[local.tipo]);
             if (rotulos.length) {
                 const lista = elemento('ul', '', 'planta-rotulos');
                 for (const local of rotulos) lista.append(elemento('li', tipos[local.tipo] + ' · ' + local.nome));
-                conteudo.append(lista);
+                detalhes.append(lista);
             }
+            if (detalhes.hasChildNodes()) conteudo.append(detalhes);
+            conteudo.classList.toggle('pavimentos-localizacao', conteudo.children.length > 1);
         }
         mostrarAndar(andares[0]);
     }

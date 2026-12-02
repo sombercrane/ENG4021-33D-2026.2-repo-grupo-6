@@ -16,6 +16,10 @@ class Predio(models.Model):
     imagem_mapa = models.ImageField(upload_to="predios/", blank=True)
     latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    orientacao_chegada = models.TextField(
+        blank=True, help_text="Referência no térreo para encontrar os acessos aos demais andares.",
+    )
+    fonte_orientacao_chegada = models.URLField(blank=True, help_text="Página institucional da referência de chegada.")
 
     class Meta:
         verbose_name = "prédio"
@@ -90,6 +94,7 @@ class Espaco(models.Model):
     nome = models.CharField(max_length=150)
     codigo = models.CharField(max_length=50)
     descricao = models.TextField(blank=True)
+    fonte_localizacao = models.URLField(blank=True, help_text="Página institucional que identifica o espaço.")
     posicao_x = models.FloatField(null=True, blank=True)
     posicao_y = models.FloatField(null=True, blank=True)
     latitude = models.DecimalField(
@@ -102,6 +107,10 @@ class Espaco(models.Model):
     )
     foto = models.ImageField(upload_to="espacos/", blank=True)
     acessivel = models.BooleanField(default=False)
+    publicado = models.BooleanField(
+        default=True,
+        help_text="Exibe o espaço no catálogo, nas plantas e no planejamento de rotas do portal.",
+    )
     observacoes = models.TextField(blank=True)
     ponto_acesso = models.ForeignKey(
         "Ponto",
@@ -354,6 +363,57 @@ class ConexaoExterna(models.Model):
             raise ValidationError({"acessibilidade_verificada": "Uma escada não é um trecho sem degraus."})
 
 
+class RegistroInventario(models.Model):
+    class Situacao(models.TextChoices):
+        PUBLICADO = "Local publicado", "Local publicado"
+        PARCIAL = "Local parcial", "Local parcial"
+        REFERENCIA_2024 = "Referência 2024", "Referência 2024"
+        REFERENCIA_ANTERIOR = "Referência anterior", "Referência anterior"
+        DIVERGENCIA = "Conferir divergência", "Conferir divergência"
+        CONFERIR = "Conferir localização", "Conferir localização"
+
+    identificador = models.CharField(max_length=20, primary_key=True)
+    nome = models.CharField(max_length=150)
+    categoria = models.CharField(max_length=100)
+    setor = models.CharField("prédio / setor publicado", max_length=150)
+    pavimento_publicado = models.CharField(max_length=100)
+    codigo_publicado = models.CharField(max_length=100)
+    situacao = models.CharField("situação da localização", max_length=30, choices=Situacao.choices)
+    referencia_fisica = models.TextField("referência física", blank=True)
+    observacoes = models.TextField(blank=True)
+    epoca_fonte = models.CharField("época da fonte", max_length=100)
+    data_consulta = models.DateField("data de consulta")
+    fontes = models.JSONField(default=list)
+    espaco = models.ForeignKey(
+        Espaco, on_delete=models.SET_NULL, null=True, blank=True, related_name="registros_inventario",
+    )
+    predio = models.ForeignKey(
+        Predio, on_delete=models.SET_NULL, null=True, blank=True, related_name="registros_inventario",
+    )
+    acesso_externo = models.ForeignKey(
+        AcessoExterno, on_delete=models.SET_NULL, null=True, blank=True, related_name="registros_inventario",
+    )
+
+    class Meta:
+        ordering = ["identificador"]
+        verbose_name = "registro do inventário"
+        verbose_name_plural = "registros do inventário"
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(espaco__isnull=True, predio__isnull=True)
+                    | Q(espaco__isnull=True, acesso_externo__isnull=True)
+                    | Q(predio__isnull=True, acesso_externo__isnull=True)
+                ),
+                name="registro_inventario_vinculo_unico",
+                violation_error_message="Vincule o registro a um único local.",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.identificador} — {self.nome}"
+
+
 class Administrador(models.Model):
     id_admin = models.BigAutoField(primary_key=True)
     nome = models.CharField(max_length=150)
@@ -428,6 +488,8 @@ class Aula(models.Model):
             if self.codigo_sala:
                 return f"A sala {self.codigo_sala} ainda precisa ser vinculada ao catálogo."
             return "Vincule a aula a um espaço do catálogo."
+        if not self.sala.publicado:
+            return f"O cadastro da sala {self.sala.codigo} está em revisão."
         codigo = self.codigo_sala.strip().casefold()
         if codigo and codigo != self.sala.codigo.strip().casefold():
             return f"O código registrado {self.codigo_sala} diverge do código atual {self.sala.codigo}. Revise o vínculo."

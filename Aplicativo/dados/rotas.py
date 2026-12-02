@@ -53,19 +53,38 @@ def ponto_interno(local):
     return None
 
 
-def orientacao_de_pavimento(destino, origem=None):
-    if origem is not None and origem.numero != 0:
-        if origem.numero == destino.numero:
-            return ""
-        acao = "subir" if destino.numero > origem.numero else "descer"
-        return f"De {origem.nome} até {destino.nome}, é preciso {acao} entre os pavimentos."
-    if destino.numero == 1:
-        return "O destino fica um pavimento acima do térreo."
-    if destino.numero > 1:
-        return "O destino fica acima do térreo."
-    if destino.numero < 0:
-        return "O destino fica abaixo do térreo."
-    return "O destino fica no térreo."
+def orientacao_de_pavimento(andar, numero_origem=None):
+    if numero_origem == andar.numero:
+        return ""
+    acao = "Vá"
+    if numero_origem is not None:
+        acao = "Suba" if andar.numero > numero_origem else "Desça"
+    nome = andar.nome.partition(" - ")[0]
+    rotulo = nome[:1].lower() + nome[1:]
+    return f"{acao} até o {rotulo}."
+
+
+def orientacoes_no_predio(andar, origem=None):
+    predio = andar.predio
+    numero_origem = origem.numero if origem and origem.predio_id == predio.pk else None
+    orientacoes = []
+    referencia_chegada = predio.orientacao_chegada
+    if referencia_chegada and (numero_origem is None or (numero_origem == 0 and andar.numero != 0)):
+        orientacoes.append({"texto": referencia_chegada, "fonte": predio.fonte_orientacao_chegada})
+        numero_origem = 0
+
+    pavimento = orientacao_de_pavimento(andar, numero_origem)
+    if pavimento:
+        orientacoes.append({"texto": pavimento})
+
+    if andar.orientacao_navegacao and andar.orientacao_navegacao != referencia_chegada:
+        orientacoes.append({"texto": andar.orientacao_navegacao, "fonte": andar.fonte_orientacao})
+
+    dados = {"orientacao_andar": pavimento, "orientacoes": orientacoes}
+    referencia = next((passo for passo in reversed(orientacoes) if "fonte" in passo), None)
+    if referencia:
+        dados.update(orientacao=referencia["texto"], fonte_orientacao=referencia["fonte"])
+    return dados
 
 
 def calcular_rota_interna(origem, destino, *, acessivel=False, grafo=None):

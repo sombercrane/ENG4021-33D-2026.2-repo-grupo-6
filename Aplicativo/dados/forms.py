@@ -1,4 +1,5 @@
 from django import forms
+from django.db.models import Q
 
 from .models import AcessoExterno, Andar, Aula, Espaco, Ponto, Predio
 from .roteiro import OrigemMapa, local_por_chave
@@ -177,7 +178,8 @@ class AulaForm(forms.ModelForm):
                 campo.widget.attrs["class"] = "campo"
 
         self.fields["sala"].queryset = (
-            Espaco.objects.select_related("andar__predio", "tipo")
+            Espaco.objects.filter(Q(publicado=True) | Q(pk=self.instance.sala_id))
+            .select_related("andar__predio", "tipo")
             .order_by("andar__predio__nome", "codigo", "nome")
         )
         self.fields["sala"].empty_label = "Selecione o espaço"
@@ -208,7 +210,7 @@ class DestinoRotaForm(forms.Form):
             .order_by("andar__numero", "nome", "pk")
         )
         espacos = (
-            Espaco.objects.filter(andar__predio=predio)
+            Espaco.objects.filter(andar__predio=predio, publicado=True)
             .select_related("andar", "ponto_acesso__andar")
             .order_by("andar__numero", "nome", "pk")
         )

@@ -7,8 +7,8 @@ from django.utils.functional import cached_property
 
 from .malha_osm import LIMITE_DE_APROXIMACAO_M, LIMITE_REFERENCIA_PREDIO_M, calcular_rota_mapeada
 from .models import AcessoExterno, ConexaoExterna, Espaco, Ponto, Predio, validar_geometria_externa
-from .plantas import plantas_de_referencia, plantas_do_percurso
-from .rotas import calcular_rota_interna, grafo_interno, menor_caminho, montar_grafo, orientacao_de_pavimento, ponto_interno
+from .plantas import planta_para_localizacao, plantas_do_percurso
+from .rotas import calcular_rota_interna, grafo_interno, menor_caminho, montar_grafo, orientacoes_no_predio, ponto_interno
 from .rotas_externas import (
     RotaExternaIndisponivel,
     RotaExternaNaoConfigurada,
@@ -45,7 +45,7 @@ def local_por_chave(chave):
     prefixo, _, pk = chave.partition("-")
     modelos = {
         "predio": Predio.objects,
-        "espaco": Espaco.objects.select_related("andar__predio", "tipo", "ponto_acesso__andar__predio"),
+        "espaco": Espaco.objects.filter(publicado=True).select_related("andar__predio", "tipo", "ponto_acesso__andar__predio"),
         "ponto": Ponto.objects.select_related("andar__predio", "tipo_ponto", "acesso_externo"),
         "externo": AcessoExterno.objects.select_related("ponto__andar__predio"),
     }
@@ -90,19 +90,35 @@ def nome_local(local):
     return local.nome
 
 
+def entradas_campus():
+    return AcessoExterno.objects.filter(ponto__isnull=True, tipo=AcessoExterno.Tipo.ENTRADA).order_by("nome", "pk")
+
+
+def sugerir_entrada_campus(origem):
+    coordenadas = coordenadas_local(origem)
+    candidatas = (
+        (distancia_entre_coordenadas(coordenadas, posicao), entrada)
+        for entrada in entradas_campus() if (posicao := coordenadas_local(entrada)) is not None
+    )
+    mais_proxima = min(candidatas, key=lambda item: item[0], default=None)
+    if mais_proxima is None or mais_proxima[0] > LIMITE_DE_APROXIMACAO_M:
+        return None
+    distancia, entrada = mais_proxima
+    return {
+        "id": chave_local(entrada), "nome": entrada.nome, "distancia_m": round(distancia),
+        "acessibilidade_verificada": entrada.acessibilidade_verificada,
+    }
+
+
 def _etapa(tipo, origem, destino):
     return {"tipo": tipo, "origem": origem, "destino": destino}
 
 
 def _orientacao_interna(destino, incluir_plantas, *, andar_origem=None):
     andar = destino.andar
-    dados = {"orientacao_andar": orientacao_de_pavimento(andar, andar_origem)}
-    if andar.orientacao_navegacao:
-        dados.update(orientacao=andar.orientacao_navegacao, fonte_orientacao=andar.fonte_orientacao)
+    dados = orientacoes_no_predio(andar, andar_origem)
     if incluir_plantas:
-        plantas = plantas_de_referencia(andar_origem, andar)
-        if plantas:
-            dados["andares"] = plantas
+        dados["andares"] = [planta_para_localizacao(andar)]
     return dados
 
 

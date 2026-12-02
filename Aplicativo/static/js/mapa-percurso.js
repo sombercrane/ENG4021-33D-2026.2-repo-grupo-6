@@ -23,7 +23,7 @@
         return metros + ' · ' + tempo;
     }
 
-    function apresentar(container, plano, selecionarPlantas) {
+    function apresentar(container, plano, selecionarPlantas, selecionarEntrada) {
         container.replaceChildren();
         if (plano.estado === 'ok') {
             container.append(elemento('strong', medidas(plano.distancia_m, plano.duracao_segundos) + ' estimados'));
@@ -34,26 +34,43 @@
         for (const etapa of plano.etapas) {
             const cartao = elemento('article', '', 'mapa-etapa mapa-etapa--' + etapa.tipo);
             const orientacaoDeChegada = etapa.tipo === 'entrada' && etapa.erro;
-            const temOrientacao = etapa.orientacao || etapa.orientacao_andar;
-            const titulo = orientacaoDeChegada && temOrientacao ? 'Orientação no prédio' : titulos[etapa.tipo];
+            const orientacoes = etapa.orientacoes ?? [];
+            const temOrientacao = orientacoes.length > 0;
+            const titulo = temOrientacao ? 'Orientações de chegada' : titulos[etapa.tipo];
             const locais = orientacaoDeChegada ? etapa.destino : etapa.origem + ' → ' + etapa.destino;
             cartao.append(
                 elemento('h3', titulo),
                 elemento('p', locais, 'mapa-nota'),
             );
             if (etapa.erro) {
-                if (etapa.orientacao_andar) cartao.append(elemento('p', etapa.orientacao_andar));
-                if (etapa.orientacao) {
-                    cartao.append(elemento('p', etapa.orientacao));
-                    if (etapa.fonte_orientacao?.startsWith('https://')) {
-                        const fonte = elemento('a', 'Ver orientação institucional', 'mapa-nota');
-                        fonte.href = etapa.fonte_orientacao;
-                        fonte.target = '_blank';
-                        fonte.rel = 'noopener noreferrer';
-                        cartao.append(fonte);
+                cartao.append(elemento('p', etapa.erro));
+                if (temOrientacao) {
+                    const lista = elemento('ol', '', 'mapa-orientacoes');
+                    for (const passo of orientacoes) {
+                        const item = elemento('li', passo.texto);
+                        if (passo.fonte?.startsWith('https://')) {
+                            const fonte = elemento('a', 'Ver referência', 'mapa-nota');
+                            fonte.href = passo.fonte;
+                            fonte.target = '_blank';
+                            fonte.rel = 'noopener noreferrer';
+                            item.append(' ', fonte);
+                        }
+                        lista.append(item);
                     }
+                    cartao.append(lista);
                 }
-                cartao.append(elemento('p', etapa.erro, temOrientacao ? 'mapa-nota' : ''));
+                const entrada = plano.entrada_sugerida;
+                if (etapa.tipo === 'externo' && entrada) {
+                    const nome = entrada.nome + ' · a cerca de ' + medidas(entrada.distancia_m);
+                    const usar = elemento('button', 'Usar esta portaria', 'botao botao-secundario');
+                    usar.type = 'button';
+                    usar.addEventListener('click', () => selecionarEntrada(entrada.id));
+                    cartao.append(elemento('p', nome), elemento('p', 'Confirme a portaria se estiver nela.', 'mapa-nota'));
+                    if (!entrada.acessibilidade_verificada) {
+                        cartao.append(elemento('p', 'A acessibilidade desta portaria está pendente de verificação.', 'mapa-nota'));
+                    }
+                    cartao.append(usar);
+                }
             } else {
                 cartao.append(elemento('p', medidas(etapa.distancia_m, etapa.duracao_segundos)));
                 if (etapa.aviso) cartao.append(elemento('p', etapa.aviso, 'mapa-nota'));
@@ -75,7 +92,7 @@
                 }
             }
             if (etapa.andares?.length) {
-                const rotulo = etapa.erro ? 'Ver planta do andar' : 'Visualizar percurso por andar';
+                const rotulo = etapa.erro ? 'Localizar andar' : 'Visualizar percurso por andar';
                 const ver = elemento('button', rotulo, 'botao botao-secundario');
                 ver.type = 'button';
                 ver.addEventListener('click', () => selecionarPlantas(etapa));

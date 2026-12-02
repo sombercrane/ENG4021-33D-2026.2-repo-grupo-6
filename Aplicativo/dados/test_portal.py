@@ -10,6 +10,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from .models import Andar, Espaco, Ponto, Predio
+from .roteiro import chave_local
 
 
 class PortalTests(TestCase):
@@ -21,14 +22,26 @@ class PortalTests(TestCase):
             self.assertEqual(resposta.status_code, 200)
             self.assertEqual(len(resposta.redirect_chain), 1)
 
-    def test_planta_institucional_e_aviso_de_localizacao_no_catalogo(self):
+    def test_planta_institucional_no_catalogo(self):
         s23 = Espaco.objects.get(codigo="S23")
         url = reverse("detalhe_predio", args=[s23.andar.predio_id])
         self.assertContains(self.client.get(url, {"andar": s23.andar_id}), "Planta institucional de referência")
+
+    def test_espaco_em_revisao_fica_fora_da_busca_do_andar_e_da_rota(self):
         banheiro = Espaco.objects.get(codigo="BAN-L-01-F")
-        self.assertEqual(banheiro.andar.numero, 1)
+        self.assertFalse(banheiro.publicado)
+        self.assertIn("Andar a confirmar no local", banheiro.observacoes)
+        busca = self.client.get(reverse("sugestoes_pesquisa"), {"q": banheiro.codigo})
+        self.assertEqual(busca.json()["sugestoes"], [])
+        predio = banheiro.andar.predio
+        pagina = self.client.get(reverse("detalhe_predio", args=[predio.pk]), {"andar": banheiro.andar_id})
+        self.assertNotContains(pagina, banheiro.codigo)
         detalhe = self.client.get(reverse("detalhe_espaco", args=[banheiro.pk]))
-        self.assertContains(detalhe, "Andar a confirmar no local")
+        self.assertEqual(detalhe.status_code, 404)
+        roteiro = self.client.post(reverse("roteiro_mapa"), {
+            "origem": chave_local(predio), "destino": chave_local(banheiro),
+        })
+        self.assertEqual(roteiro.status_code, 400)
 
     def test_plantas_parciais_em_pdf_aparecem_somente_nos_pavimentos_corretos(self):
         for sigla, numero, pagina in (("L", 1, 21), ("L", 4, 20), ("Kennedy", 1, 22)):
@@ -87,12 +100,29 @@ class PortalTests(TestCase):
             ("K112", "K112", "Kennedy", 1),
             ("F406", "406F", "F", 4),
             ("200AF", "F200A", "F", 2),
+            ("L144", "L144", "L", 1),
+            ("105K", "K105", "Kennedy", 1),
+            ("301AF", "F301A", "F", 3),
+            ("L-530", "L530", "L", 5),
+            ("08K", "K08", "Kennedy", -1),
+            ("610F", "F610", "F", 6),
         ):
             with self.subTest(busca=busca):
                 sala = Espaco.objects.get(codigo=codigo)
                 self.assertEqual((sala.andar.predio.sigla, sala.andar.numero), (sigla, numero))
                 resultado = self.client.get(url, {"q": busca, "categoria": "sala"}).json()["sugestoes"]
                 self.assertEqual([item["id"] for item in resultado], [f"espaco-{sala.pk}"])
+
+    def test_salas_do_novo_catalogo_exibem_a_fonte_e_o_andar(self):
+        for codigo in ("L528", "K109", "F506", "L153", "K17", "F610"):
+            with self.subTest(codigo=codigo):
+                sala = Espaco.objects.get(codigo=codigo)
+                resposta = self.client.get(reverse("detalhe_espaco", args=[sala.pk]))
+                self.assertTrue(sala.fonte_localizacao.startswith("https://"))
+                self.assertContains(resposta, sala.fonte_localizacao)
+                self.assertContains(resposta, "Fonte da localização")
+                self.assertContains(resposta, f'?andar={sala.andar_id}" aria-current="true"')
+                self.assertIsNone(sala.ponto_acesso_id)
 
     def test_busca_ponto_com_acentos_e_retorna_estado_vazio(self):
         resposta = self.client.get(reverse("mapa"), {"busca": "elevador", "categoria": "elevador"})

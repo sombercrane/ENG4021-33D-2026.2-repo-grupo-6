@@ -47,17 +47,18 @@
     color: var(--verde-puc);
 }
 
-.rota-etapas {
+.rota-etapas,
+.rota-orientacoes {
     margin: 0;
     padding-inline-start: 24px;
 }
 
-.rota-etapas li {
+:is(.rota-etapas, .rota-orientacoes) li {
     padding: 12px 0;
     border-bottom: 1px solid var(--borda);
 }
 
-.rota-etapas li:last-child {
+:is(.rota-etapas, .rota-orientacoes) li:last-child {
     border-bottom: 0;
 }
 

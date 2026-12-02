@@ -5,6 +5,7 @@
 {% block titulo %}{{ espaco.nome }} | LocalizaPUC{% endblock %}
 
 {% block css_extra %}
+<link rel="stylesheet" href="{% static 'css/planta.css' %}">
 {% endblock %}
 
 {% block conteudo %}
@@ -29,44 +30,55 @@
 
     <section aria-labelledby="titulo-localizacao">
         <h2 id="titulo-localizacao">Localização e acesso</h2>
-        <dl class="espaco-dados">
+        <div class="pavimentos-localizacao pavimentos-localizacao--espaco">
             <div>
-                <dt>Prédio</dt>
-                <dd>{{ espaco.andar.predio.nome }}</dd>
-            </div>
-            <div>
-                <dt>Andar</dt>
-                <dd>{{ espaco.andar.nome }}</dd>
-            </div>
-            <div>
-                <dt>Acessibilidade</dt>
-                <dd>{{ espaco.acessivel|yesno:"Verificada,Sem confirmação cadastrada" }}</dd>
-            </div>
-        </dl>
+                <dl class="espaco-dados">
+                    <div>
+                        <dt>Prédio</dt>
+                        <dd>{{ espaco.andar.predio.nome }}</dd>
+                    </div>
+                    <div>
+                        <dt>Andar</dt>
+                        <dd>{{ espaco.andar.nome }}</dd>
+                    </div>
+                    <div>
+                        <dt>Acessibilidade</dt>
+                        <dd>{{ espaco.acessivel|yesno:"Verificada,Sem confirmação cadastrada" }}</dd>
+                    </div>
+                </dl>
 
-        {% if espaco.andar.predio.endereco %}
-            <div class="espaco-endereco">
-                <h3>Endereço do prédio</h3>
-                <p>{{ espaco.andar.predio.endereco }}</p>
+                {% if espaco.andar.predio.endereco %}
+                    <div class="espaco-endereco">
+                        <h3>Endereço do prédio</h3>
+                        <p>{{ espaco.andar.predio.endereco }}</p>
+                    </div>
+                {% endif %}
+                {% if espaco.andar.descricao %}
+                    <div class="espaco-referencia">
+                        <h3>Referência do andar</h3>
+                        <p>{{ espaco.andar.descricao|linebreaksbr }}</p>
+                    </div>
+                {% endif %}
+                {% if espaco.andar.predio.orientacao_chegada %}
+                    <p>{{ espaco.andar.predio.orientacao_chegada }}</p>
+                {% endif %}
+                {% if espaco.andar.orientacao_navegacao and espaco.andar.orientacao_navegacao != espaco.andar.predio.orientacao_chegada %}
+                    <p>{{ espaco.andar.orientacao_navegacao }}</p>
+                {% endif %}
+                {% if espaco.fonte_localizacao %}
+                    <p><a href="{{ espaco.fonte_localizacao }}" target="_blank" rel="noopener noreferrer">Fonte da localização</a></p>
+                {% endif %}
             </div>
-        {% endif %}
-
-        {% if espaco.andar.descricao %}
-            <div class="espaco-referencia">
-                <h3>Referência do andar</h3>
-                <p>{{ espaco.andar.descricao|linebreaksbr }}</p>
-            </div>
-        {% endif %}
+            {% include "componentes/esquema_pavimentos.html" with andar=espaco.andar %}
+        </div>
     </section>
 
+    {% if espaco.descricao %}
     <section aria-labelledby="titulo-descricao">
         <h2 id="titulo-descricao">Sobre o espaço</h2>
-        {% if espaco.descricao %}
-            <p>{{ espaco.descricao|linebreaksbr }}</p>
-        {% else %}
-            <p>Sem descrição disponível.</p>
-        {% endif %}
+        <p>{{ espaco.descricao|linebreaksbr }}</p>
     </section>
+    {% endif %}
 
     {% if espaco.observacoes %}
         <section aria-labelledby="titulo-observacoes">

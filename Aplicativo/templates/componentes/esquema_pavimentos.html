@@ -1,0 +1,13 @@
+<figure class="pavimentos">
+    <figcaption>
+        <strong>Esquema de pavimentos</strong>
+        <small>Localização por andar · sem escala</small>
+    </figcaption>
+    <ol class="pavimentos-lista" role="list">
+        {% for pavimento in pavimentos %}
+        <li{% if pavimento.numero == 0 %} class="pavimento-terreo"{% elif pavimento.numero < 0 %} class="pavimento-subsolo"{% endif %}>
+            <a href="{{ pavimento.url }}"{% if pavimento.id == andar.pk %} aria-current="true"{% endif %}>{{ pavimento.nome }}</a>
+        </li>
+        {% endfor %}
+    </ol>
+</figure>

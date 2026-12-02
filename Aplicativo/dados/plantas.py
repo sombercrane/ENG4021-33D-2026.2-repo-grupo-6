@@ -1,10 +1,27 @@
 from math import isfinite
 from urllib.parse import urlsplit
 
+from django.urls import reverse
+
+from .models import Andar
 from .rotas import ponto_interno
 
 
-def dados_planta(andar):
+def esquema_de_pavimentos(predio_id, *, andares=None):
+    if andares is None:
+        andares = Andar.objects.filter(predio_id=predio_id)
+    return [
+        {
+            "id": andar.pk,
+            "nome": andar.nome,
+            "numero": andar.numero,
+            "url": reverse("detalhe_predio", args=[predio_id], query={"andar": andar.pk}),
+        }
+        for andar in sorted(andares, key=lambda item: (-item.numero, item.pk))
+    ]
+
+
+def dados_planta(andar, *, pavimentos=()):
     publicada = urlsplit(andar.planta_publicada)
     referencia = andar.planta_publicada if publicada.scheme in ("http", "https") and publicada.netloc else ""
     imagem_local = andar.imagem_mapa.url if andar.imagem_mapa else ""
@@ -16,19 +33,14 @@ def dados_planta(andar):
         "referencia": referencia,
         "titulo_referencia": andar.titulo_planta_publicada or "Planta institucional de referência",
         "somente_referencia": bool(referencia and not imagem_local),
+        "pavimentos": pavimentos,
         "linhas": [],
         "marcadores": [],
     }
 
 
-def plantas_de_referencia(*andares):
-    plantas = {}
-    for andar in andares:
-        if andar is not None and andar.pk not in plantas:
-            planta = dados_planta(andar)
-            if planta["imagem"] or planta["referencia"]:
-                plantas[andar.pk] = planta
-    return list(plantas.values())
+def planta_para_localizacao(andar):
+    return dados_planta(andar, pavimentos=esquema_de_pavimentos(andar.predio_id))
 
 
 def posicao_planta(local):
@@ -48,10 +60,11 @@ def marcador_planta(local, tipo, *, ponto=None, nome=None):
 
 def plantas_do_percurso(origem, destino, trechos):
     andares = {}
+    pavimentos = esquema_de_pavimentos(origem.andar.predio_id)
 
     def planta(andar):
         if andar.pk not in andares:
-            andares[andar.pk] = dados_planta(andar)
+            andares[andar.pk] = dados_planta(andar, pavimentos=pavimentos)
         return andares[andar.pk]
 
     planta(origem.andar)["marcadores"].append(marcador_planta(origem, "origem", ponto=ponto_interno(origem)))

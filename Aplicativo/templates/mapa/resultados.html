@@ -9,6 +9,7 @@
     <strong>{{ local.nome }}</strong>
     {% endif %}
     <small>{{ local.tipo }}{% if local.detalhe %} · {{ local.detalhe }}{% endif %}</small>
+    {% if local.destino %}
     <div class="mapa-acoes" data-acoes-local hidden>
       {% if not local.url %}
       <button type="button" data-selecionar-destino="{{ local.id }}"
@@ -18,6 +19,9 @@
               aria-label="Usar {{ local.nome }} como origem">Usar como origem</button>
       {% if local.url %}<a href="{{ local.url }}">Detalhes</a>{% endif %}
     </div>
+    {% elif local.descricao %}
+    <small>{{ local.descricao|linebreaksbr }}</small>
+    {% endif %}
   </li>
   {% empty %}
   <li>Nenhum local encontrado com esses filtros.</li>

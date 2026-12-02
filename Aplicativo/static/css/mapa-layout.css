@@ -263,6 +263,10 @@
     padding-inline-start: 22px;
 }
 
+.mapa-etapa .mapa-orientacoes {
+    margin-bottom: 8px;
+}
+
 .mapa-etapa li + li {
     margin-top: 5px;
 }

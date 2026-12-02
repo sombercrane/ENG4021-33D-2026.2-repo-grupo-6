@@ -65,7 +65,7 @@
     }
 
     function mostrarPlantas(etapa, rolar = true) {
-        porId('mapa-planta-titulo').textContent = etapa.erro ? 'Planta de referência' : 'Percurso por andar';
+        porId('mapa-planta-titulo').textContent = etapa.erro ? 'Andar do destino' : 'Percurso por andar';
         porId('mapa-planta-trecho').textContent = etapa.origem + ' → ' + etapa.destino;
         window.LocalizaPlantas.renderizar(porId('mapa-planta-conteudo'), etapa.andares);
         painelPlantas.hidden = false;
@@ -393,14 +393,17 @@
             };
             rotaAviso.textContent = avisos[plano.estado];
             grade?.informarRota(destino.id, plano);
-            percurso.apresentar(rotaResultado, plano, mostrarPlantas);
+            percurso.apresentar(rotaResultado, plano, mostrarPlantas, (id) => {
+                const entrada = origens.get(id);
+                if (entrada) definirOrigem(entrada);
+            });
             const externa = plano.etapas.find((etapa) => etapa.tipo === 'externo' && etapa.caminho);
             chegadaExterna = externa?.provedor !== 'google' ? externa?.caminho.at(-1) : null;
             reexibirSelecao();
             if (externa?.provedor === 'google') exibirGoogle(externa, consulta);
             else if (externa) desenharCampus(externa);
             const interna = plano.etapas.find((etapa) => (
-                ['entrada', 'interno'].includes(etapa.tipo) && etapa.andares?.some((andar) => andar.imagem || andar.referencia)
+                ['entrada', 'interno'].includes(etapa.tipo) && etapa.andares?.length
             ));
             if (interna) mostrarPlantas(interna, false);
         } catch {
@@ -664,7 +667,8 @@
                     botao.addEventListener('click', () => {
                         busca.value = local.codigo || local.nome;
                         esconderSugestoes();
-                        definirDestino(local);
+                        if (local.destino) definirDestino(local);
+                        else buscarResultados(urlFiltros());
                     });
                     li.append(botao);
                     sugestoes.append(li);
