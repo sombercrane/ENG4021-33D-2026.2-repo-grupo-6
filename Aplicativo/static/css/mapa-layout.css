@@ -1,0 +1,143 @@
+.tela-mapa .site-conteudo {
+    max-width: 1200px;
+}
+
+.tela-mapa .container {
+    max-width: none;
+    margin: 0;
+    padding: 0 0 35px;
+}
+
+.mapa-layout {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 20px;
+}
+
+.mapa-busca,
+.mapa-coluna {
+    min-width: 0;
+}
+
+.mapa-busca {
+    background-color: #101d15;
+    border-radius: 18px;
+    padding: 20px;
+}
+
+.mapa-busca h3 {
+    margin: 0 0 14px;
+    font-size: 18px;
+}
+
+.mapa-busca label {
+    display: block;
+    margin: 12px 0 6px;
+    color: #b7c5b9;
+    font-size: 14px;
+}
+
+.mapa-busca .botao {
+    width: 100%;
+    margin-top: 16px;
+}
+
+.mapa-limpar {
+    display: inline-block;
+    margin-top: 10px;
+}
+
+.mapa-resultados {
+    margin-top: 22px;
+}
+
+.mapa-resultados h2 {
+    font-size: 1.1rem;
+}
+
+.mapa-resultados ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.mapa-resultados li {
+    padding: 10px 0;
+    border-bottom: 1px solid #34473a;
+    overflow-wrap: anywhere;
+}
+
+.mapa-resultados small,
+.mapa-localizacao label {
+    display: block;
+    margin: 5px 0;
+}
+
+.mapa-resultados small {
+    color: #b7c5b9;
+}
+
+.mapa-paginacao {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.mapa-destaque {
+    padding: 12px 16px;
+    margin: 0 0 12px;
+    background: #101d15;
+    border-radius: 12px;
+}
+
+.mapa-destaque p {
+    margin: 4px 0;
+}
+
+.mapa-localizacao [role="status"]:empty {
+    display: none;
+}
+
+@media (min-width: 900px) {
+    .mapa-layout {
+        grid-template-columns:
+            300px minmax(0, 1fr);
+        align-items: start;
+    }
+
+}
+
+.legenda {
+    background-color: #101d15;
+    border-radius: 18px;
+    margin-top: 20px;
+    padding: 20px;
+}
+
+.legenda h3 {
+    margin: 0 0 14px;
+    font-size: 18px;
+}
+
+.legenda-lista {
+    display: grid;
+    grid-template-columns:
+        repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.legenda-lista li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.legenda .mapa-marcador {
+    flex: none;
+    width: 32px;
+    height: 32px;
+}
