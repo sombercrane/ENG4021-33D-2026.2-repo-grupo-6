@@ -8,6 +8,19 @@
     <p>As conexões cadastradas ainda não ligam {{ origem.nome }} a {{ destino.nome }}.</p>
     {% endif %}
     <p>Andar do destino · <a href="{% url 'detalhe_predio' predio.pk %}?andar={{ destino.andar_id }}">{{ destino.andar.nome }}</a></p>
+    {% if orientacoes %}
+    <h3>Orientações de chegada</h3>
+    <ol class="rota-orientacoes">
+        {% for passo in orientacoes %}
+        <li>
+            {{ passo.texto }}
+            {% if passo.fonte %}
+            <a class="rota-nota" href="{{ passo.fonte }}" target="_blank" rel="noopener noreferrer">Ver referência</a>
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ol>
+    {% endif %}
     {% elif not trechos %}
     <p>Você já está no ponto de acesso a {{ destino.nome }} ({{ destino.andar.nome }}).</p>
     {% else %}
@@ -25,7 +38,7 @@
             {% else %}
             <span>{{ trecho.destino.andar.nome }}</span>
             {% endif %}
-            <p>Siga até {{ trecho.destino.nome }} · {{ trecho.conexao.distancia_m|floatformat:"-2" }} m</p>
+            <p>{% if trecho.destino.andar.numero > trecho.origem.andar.numero %}Suba{% elif trecho.destino.andar.numero < trecho.origem.andar.numero %}Desça{% else %}Siga{% endif %} até {{ trecho.destino.nome }} · {{ trecho.conexao.distancia_m|floatformat:"-2" }} m</p>
         </li>
         {% endfor %}
         <li>
@@ -33,6 +46,10 @@
             <span>{{ destino.andar.nome }}</span>
         </li>
     </ol>
+    {% endif %}
+    {% if plantas_do_percurso %}
+    <div data-plantas="rota-plantas-dados"></div>
+    {{ plantas_do_percurso|json_script:"rota-plantas-dados" }}
     {% endif %}
 </section>
 {% endif %}

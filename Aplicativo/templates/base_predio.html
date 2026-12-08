@@ -5,6 +5,11 @@
 
 {% block css_extra %}
 <link rel="stylesheet" href="{% static 'css/predio-andares.css' %}">
+<link rel="stylesheet" href="{% static 'css/planta.css' %}">
+{% endblock %}
+
+{% block extra_head %}
+<script defer src="{% static 'js/planta.js' %}"></script>
 {% endblock %}
 
 {% block conteudo %}
@@ -13,63 +18,73 @@
     <h1>{{ predio.nome }}</h1>
     <p>{{ predio.sigla }}{% if predio.endereco %} · {{ predio.endereco }}{% endif %}</p>
     {% if predio.descricao %}<p>{{ predio.descricao }}</p>{% endif %}
-    {% if andar %}
-    <p><a class="botao" href="{% url 'rota_predio' predio.pk %}">Planejar trajeto no prédio</a></p>
+    {% if tem_referencia_mapa or andar %}
+    <p>
+        {% if tem_referencia_mapa %}
+        <a class="botao" href="{% url 'mapa' %}?destino=predio-{{ predio.pk }}">Traçar rota no mapa</a>
+        {% endif %}
+        {% if andar %}
+        <a class="botao botao-secundario" href="{% url 'rota_predio' predio.pk %}">Planejar trajeto no prédio</a>
+        {% endif %}
+    </p>
     {% endif %}
 </header>
 
 {% if andar %}
-<form class="predio-seletor" method="get" action="{% url 'detalhe_predio' predio.pk %}">
-    <div>
-        <label for="predio-andar">Andar</label>
-        <select name="andar" id="predio-andar" class="campo">
-            {% for opcao in andares %}
-            <option value="{{ opcao.pk }}"{% if opcao.pk == andar.pk %} selected{% endif %}>
-                {{ opcao.nome }}
-            </option>
-            {% endfor %}
-        </select>
-    </div>
-    <button type="submit" class="botao">Ver andar</button>
-</form>
-
 <section class="cartao andar-detalhe" aria-labelledby="andar-nome">
     <h2 id="andar-nome">{{ andar.nome }}</h2>
-    {% if andar.descricao %}<p>{{ andar.descricao }}</p>{% endif %}
-    {% if andar.imagem_mapa %}
-    <img class="andar-planta" src="{{ andar.imagem_mapa.url }}" alt="Planta de {{ andar.nome }}">
-    {% else %}
-    <p>Planta indisponível para este andar.</p>
-    {% endif %}
+    <div class="pavimentos-localizacao">
+        {% include "componentes/esquema_pavimentos.html" %}
+        <div>
+            {% if andar.descricao %}<p>{{ andar.descricao }}</p>{% endif %}
+            {% if predio.orientacao_chegada %}<p>{{ predio.orientacao_chegada }}</p>{% endif %}
+            {% if andar.orientacao_navegacao and andar.orientacao_navegacao != predio.orientacao_chegada %}
+            <p>{{ andar.orientacao_navegacao }}</p>
+            {% endif %}
+            {% if planta %}
+            {% with desenho=planta.0 %}
+            <div data-plantas="andar-planta-dados">
+                {% if desenho.referencia %}
+                <p><a href="{{ desenho.referencia }}" target="_blank" rel="noopener noreferrer">{{ desenho.titulo_referencia }}</a></p>
+                {% endif %}
+                {% if desenho.imagem %}
+                <img class="andar-planta" src="{{ desenho.imagem }}" alt="Planta de {{ andar.nome }}" loading="lazy">
+                {% endif %}
+            </div>
+            {% endwith %}
+            {{ planta|json_script:"andar-planta-dados" }}
+            {% endif %}
 
-    <div class="andar-listas">
-        <section aria-labelledby="andar-espacos">
-            <h3 id="andar-espacos">Espaços</h3>
-            <ul class="andar-locais">
-                {% for espaco in espacos %}
-                <li>
-                    <a href="{% url 'detalhe_espaco' espaco.pk %}">{{ espaco.nome }}</a>
-                    <small>{{ espaco.tipo.nome }}{% if espaco.codigo %} · {{ espaco.codigo }}{% endif %}</small>
-                </li>
-                {% empty %}
-                <li>Nenhum espaço cadastrado neste andar.</li>
-                {% endfor %}
-            </ul>
-        </section>
-        <section aria-labelledby="andar-pontos">
-            <h3 id="andar-pontos">Pontos de interesse</h3>
-            <ul class="andar-locais">
-                {% for ponto in pontos %}
-                <li id="ponto-{{ ponto.pk }}">
-                    <a href="{% url 'rota_predio' predio.pk %}?destino=ponto-{{ ponto.pk }}">{{ ponto.nome }}</a>
-                    <small>{{ ponto.tipo_ponto.nome }}</small>
-                    {% if ponto.descricao %}<small>{{ ponto.descricao }}</small>{% endif %}
-                </li>
-                {% empty %}
-                <li>Nenhum ponto de interesse cadastrado neste andar.</li>
-                {% endfor %}
-            </ul>
-        </section>
+            <div class="andar-listas">
+                <section aria-labelledby="andar-espacos">
+                    <h3 id="andar-espacos">Espaços</h3>
+                    <ul class="andar-locais">
+                        {% for espaco in espacos %}
+                        <li>
+                            <a href="{% url 'detalhe_espaco' espaco.pk %}">{{ espaco.nome }}</a>
+                            <small>{{ espaco.tipo.nome }}{% if espaco.codigo %} · {{ espaco.codigo }}{% endif %}</small>
+                        </li>
+                        {% empty %}
+                        <li>Nenhum espaço cadastrado neste andar.</li>
+                        {% endfor %}
+                    </ul>
+                </section>
+                <section aria-labelledby="andar-pontos">
+                    <h3 id="andar-pontos">Pontos de interesse</h3>
+                    <ul class="andar-locais">
+                        {% for ponto in pontos %}
+                        <li id="ponto-{{ ponto.pk }}">
+                            <a href="{% url 'rota_predio' predio.pk %}?destino=ponto-{{ ponto.pk }}">{{ ponto.nome }}</a>
+                            <small>{{ ponto.tipo_ponto.nome }}</small>
+                            {% if ponto.descricao %}<small>{{ ponto.descricao }}</small>{% endif %}
+                        </li>
+                        {% empty %}
+                        <li>Nenhum ponto de interesse cadastrado neste andar.</li>
+                        {% endfor %}
+                    </ul>
+                </section>
+            </div>
+        </div>
     </div>
 </section>
 {% else %}

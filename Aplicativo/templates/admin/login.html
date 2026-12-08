@@ -1,0 +1,10 @@
+{% extends "login.html" %}
+
+{% block titulo %}Entrar na administração | Localiza PUC{% endblock %}
+{% block titulo_conta %}Entrar na administração{% endblock %}
+{% block aviso_login %}
+{% if user.is_authenticated %}
+<p class="conta-aviso">Entre com uma conta de administração para continuar.</p>
+{% endif %}
+{% endblock %}
+{% block rodape_login %}{% endblock %}

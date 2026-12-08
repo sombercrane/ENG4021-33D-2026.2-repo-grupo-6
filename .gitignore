@@ -224,3 +224,4 @@ __marimo__/
 /Aplicativo/*.sqlite3-*
 /Aplicativo/media/
 /Aplicativo/staticfiles/
+/Aplicativo/.django-secret-*

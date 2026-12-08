@@ -22,7 +22,7 @@
 
 .rota-checkbox input {
     margin-top: 3px;
-    accent-color: #b9d8c3;
+    accent-color: var(--verde-puc);
 }
 
 .rota-formulario .botao {
@@ -30,7 +30,7 @@
 }
 
 .rota-formulario .errorlist {
-    color: #ffd3be;
+    color: #a12722;
     margin: 6px 0 0;
 }
 
@@ -44,27 +44,28 @@
 }
 
 .rota-resultado a {
-    color: #b9d8c3;
+    color: var(--verde-puc);
 }
 
-.rota-etapas {
+.rota-etapas,
+.rota-orientacoes {
     margin: 0;
     padding-inline-start: 24px;
 }
 
-.rota-etapas li {
+:is(.rota-etapas, .rota-orientacoes) li {
     padding: 12px 0;
-    border-bottom: 1px solid #34473a;
+    border-bottom: 1px solid var(--borda);
 }
 
-.rota-etapas li:last-child {
+:is(.rota-etapas, .rota-orientacoes) li:last-child {
     border-bottom: 0;
 }
 
 .rota-etapas span {
     display: block;
     margin-top: 4px;
-    color: #b7c5b9;
+    color: var(--texto-secundario);
 }
 
 .rota-etapas p {
@@ -72,18 +73,18 @@
 }
 
 .rota-nota {
-    color: #b7c5b9;
+    color: var(--texto-secundario);
     margin: 0;
     font-size: 0.9rem;
 }
 
 .rota-google {
-    border-block: 1px solid #34473a;
+    border-block: 1px solid var(--borda);
     padding: 12px 0;
 }
 
 .rota-atribuicao {
-    color: white;
+    color: var(--texto);
     line-height: 1.5;
     margin: 12px 0 0;
     white-space: nowrap;

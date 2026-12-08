@@ -2,10 +2,18 @@
     <h2 id="rota-externa-titulo">Percurso externo a pé</h2>
     {% if erro_externo %}
     <p>{{ erro_externo }}</p>
+    {% elif rota_local %}
+    {% if rota_local.incompleta or trechos is None or not origem %}<p><strong>Rota parcial</strong></p>{% endif %}
+    <p>{{ rota_local.distancia_m|floatformat:"0" }} m · {{ rota_local.duracao_min }} min no trecho externo</p>
+    {% if rota_local.aviso %}<p>{{ rota_local.aviso }}</p>{% endif %}
+    <ol class="rota-etapas">
+        {% for instrucao in rota_local.instrucoes %}<li>{{ instrucao }}</li>{% endfor %}
+    </ol>
+    {% if rota_local.provedor == "openstreetmap" %}<p>Caminhos mapeados no OpenStreetMap.</p>{% endif %}
     {% else %}
+    {% if aviso_partida or distancia_da_chegada or trechos is None or not origem %}<p><strong>Rota parcial</strong></p>{% endif %}
     <div class="rota-google">
         <p>{{ rota_externa.distancia_m }} m · {{ rota_externa.duracao_min }} min</p>
-        {% if acessivel %}<p>A acessibilidade do trecho externo não pôde ser confirmada.</p>{% endif %}
         <p>O trajeto a pé pode incluir vias sem calçada ou passagem de pedestres.</p>
         {% if rota_externa.instrucoes %}
         <details>
@@ -19,6 +27,7 @@
         {% endif %}
         <p class="rota-atribuicao" translate="no">Google Maps</p>
     </div>
+    {% if aviso_partida %}<p>{{ aviso_partida }}</p>{% endif %}
     {% if distancia_da_chegada %}
     <p>O trecho externo termina a cerca de {{ distancia_da_chegada }} m de {{ acesso.ponto.nome }}. A ligação com esse acesso ainda não foi confirmada.</p>
     {% elif acesso %}

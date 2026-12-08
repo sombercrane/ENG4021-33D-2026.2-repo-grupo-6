@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 
 import os
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management.utils import get_random_secret_key
@@ -21,13 +22,36 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # A chave da Routes API é usada apenas pelo servidor.
 GOOGLE_ROUTES_API_KEY = os.environ.get('GOOGLE_ROUTES_API_KEY', '')
+GOOGLE_MAPS_BROWSER_KEY = os.environ.get('GOOGLE_MAPS_BROWSER_KEY', '')
+if GOOGLE_MAPS_BROWSER_KEY == GOOGLE_ROUTES_API_KEY:
+    GOOGLE_MAPS_BROWSER_KEY = ''
+
+
+def chave_de_desenvolvimento(arquivo):
+    try:
+        return arquivo.read_text(encoding='utf-8').strip()
+    except FileNotFoundError:
+        with NamedTemporaryFile(
+            mode='w', encoding='utf-8', dir=arquivo.parent, prefix='.django-secret-',
+            delete=False,
+        ) as temporario:
+            temporario.write(get_random_secret_key())
+            caminho_temporario = Path(temporario.name)
+        try:
+            # Publica o arquivo completo sem sobrescrever a chave de outro processo.
+            os.link(caminho_temporario, arquivo)
+        except FileExistsError:
+            pass
+        finally:
+            caminho_temporario.unlink()
+        return arquivo.read_text(encoding='utf-8').strip()
 
 DEBUG = os.environ.get('DJANGO_DEBUG', '1') == '1'
 SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY')
 if not SECRET_KEY:
     if not DEBUG:
         raise ImproperlyConfigured('Defina DJANGO_SECRET_KEY para executar em produção.')
-    SECRET_KEY = get_random_secret_key()
+    SECRET_KEY = chave_de_desenvolvimento(BASE_DIR / '.django-secret-key')
 
 ALLOWED_HOSTS = [
     host.strip()

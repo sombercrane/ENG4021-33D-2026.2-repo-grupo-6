@@ -16,6 +16,10 @@ class Predio(models.Model):
     imagem_mapa = models.ImageField(upload_to="predios/", blank=True)
     latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    orientacao_chegada = models.TextField(
+        blank=True, help_text="Referência no térreo para encontrar os acessos aos demais andares.",
+    )
+    fonte_orientacao_chegada = models.URLField(blank=True, help_text="Página institucional da referência de chegada.")
 
     class Meta:
         verbose_name = "prédio"
@@ -37,9 +41,25 @@ class Andar(models.Model):
     nome = models.CharField(max_length=100)
     imagem_mapa = models.ImageField(upload_to="andares/", blank=True)
     descricao = models.TextField(blank=True)
+    orientacao_navegacao = models.TextField(
+        blank=True, help_text="Orientação oficial exibida quando o traçado interno ainda não estiver cadastrado.",
+    )
+    fonte_orientacao = models.URLField(blank=True, help_text="Página institucional da orientação de acesso.")
+    planta_publicada = models.URLField(blank=True, help_text="Link para uma imagem, PDF ou página com a planta de referência do andar ou setor.")
+    titulo_planta_publicada = models.CharField(
+        max_length=120, blank=True, help_text="Identifique o setor mostrado quando a planta cobrir só parte do andar.",
+    )
 
     def __str__(self):
         return f"{self.predio.sigla} - {self.nome}"
+
+    def clean(self):
+        super().clean()
+        if (
+            self.pk and Andar.objects.filter(pk=self.pk).exclude(predio_id=self.predio_id).exists()
+            and (self.pontos.exists() or self.espacos.exists())
+        ):
+            raise ValidationError({"predio": "Desvincule os pontos e espaços antes de mudar o prédio do andar."})
 
 
 class TipoEspaco(models.Model):
@@ -74,13 +94,27 @@ class Espaco(models.Model):
     nome = models.CharField(max_length=150)
     codigo = models.CharField(max_length=50)
     descricao = models.TextField(blank=True)
+    fonte_localizacao = models.URLField(blank=True, help_text="Página institucional que identifica o espaço.")
     posicao_x = models.FloatField(null=True, blank=True)
     posicao_y = models.FloatField(null=True, blank=True)
+    latitude = models.DecimalField(
+        max_digits=10, decimal_places=7, null=True, blank=True,
+        validators=[MinValueValidator(-90), MaxValueValidator(90)],
+    )
+    longitude = models.DecimalField(
+        max_digits=10, decimal_places=7, null=True, blank=True,
+        validators=[MinValueValidator(-180), MaxValueValidator(180)],
+    )
+    foto = models.ImageField(upload_to="espacos/", blank=True)
     acessivel = models.BooleanField(default=False)
+    publicado = models.BooleanField(
+        default=True,
+        help_text="Exibe o espaço no catálogo, nas plantas e no planejamento de rotas do portal.",
+    )
     observacoes = models.TextField(blank=True)
     ponto_acesso = models.ForeignKey(
         "Ponto",
-        on_delete=models.SET_NULL,
+        on_delete=models.RESTRICT,
         related_name="espacos_atendidos",
         null=True,
         blank=True,
@@ -97,6 +131,8 @@ class Espaco(models.Model):
 
     def clean(self):
         super().clean()
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValidationError("Preencha a latitude e a longitude juntas.")
         if self.ponto_acesso_id and not Ponto.objects.filter(
             pk=self.ponto_acesso_id, andar_id=self.andar_id,
         ).exists():
@@ -139,6 +175,15 @@ class Ponto(models.Model):
 
     def __str__(self):
         return f"{self.nome} — {self.andar}"
+
+    def clean(self):
+        super().clean()
+        if (
+            self.pk and Ponto.objects.filter(pk=self.pk).exclude(andar_id=self.andar_id).exists()
+            and (self.conexoes_de_saida.exists() or self.conexoes_de_chegada.exists()
+                 or self.espacos_atendidos.exists() or hasattr(self, "acesso_externo"))
+        ):
+            raise ValidationError({"andar": "Desvincule os espaços, conexões e acessos antes de mudar o andar."})
 
 
 class Conexao(models.Model):
@@ -225,23 +270,148 @@ class Conexao(models.Model):
 
 
 class AcessoExterno(models.Model):
+    class Tipo(models.TextChoices):
+        ENTRADA = "entrada", "Entrada"
+        CAMINHO = "caminho", "Marco de caminho"
+
     ponto = models.OneToOneField(
         Ponto, on_delete=models.CASCADE, related_name="acesso_externo",
-        help_text="Ponto interno que corresponde à chegada do trajeto externo.",
+        null=True, blank=True,
+        help_text="Vincule um ponto interno para conectar uma entrada aos trajetos do prédio.",
     )
+    nome = models.CharField(max_length=150, blank=True)
+    tipo = models.CharField(max_length=7, choices=Tipo.choices, default=Tipo.ENTRADA)
     latitude = models.DecimalField(
-        max_digits=9, decimal_places=6, validators=[MinValueValidator(-90), MaxValueValidator(90)],
+        max_digits=10, decimal_places=7, validators=[MinValueValidator(-90), MaxValueValidator(90)],
     )
     longitude = models.DecimalField(
-        max_digits=9, decimal_places=6, validators=[MinValueValidator(-180), MaxValueValidator(180)],
+        max_digits=10, decimal_places=7, validators=[MinValueValidator(-180), MaxValueValidator(180)],
+    )
+    acessibilidade_verificada = models.BooleanField(
+        default=False, help_text="Marque após verificar as condições de passagem neste ponto.",
     )
 
     class Meta:
-        verbose_name = "acesso externo"
-        verbose_name_plural = "acessos externos"
+        verbose_name = "ponto externo"
+        verbose_name_plural = "pontos externos"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(ponto__isnull=False) | ~Q(nome=""), name="ponto_externo_identificado",
+            ),
+            models.CheckConstraint(
+                condition=Q(ponto__isnull=True) | Q(tipo="entrada"), name="ponto_externo_vinculo_entrada",
+            ),
+        ]
 
     def __str__(self):
-        return str(self.ponto)
+        return self.nome or str(self.ponto)
+
+
+def validar_geometria_externa(geometria):
+    if not isinstance(geometria, list) or any(
+        not isinstance(par, list) or len(par) != 2
+        or type(par[0]) not in (int, float) or type(par[1]) not in (int, float)
+        or not (-90 <= par[0] <= 90 and -180 <= par[1] <= 180)
+        for par in geometria
+    ):
+        raise ValidationError("Informe uma lista de pares [latitude, longitude].")
+
+
+class ConexaoExterna(models.Model):
+    class Tipo(models.TextChoices):
+        CAMINHO = "caminho", "Caminho"
+        RAMPA = "rampa", "Rampa"
+        ESCADA = "escada", "Escada"
+
+    origem = models.ForeignKey(AcessoExterno, on_delete=models.CASCADE, related_name="conexoes_de_saida")
+    destino = models.ForeignKey(AcessoExterno, on_delete=models.CASCADE, related_name="conexoes_de_chegada")
+    nome = models.CharField(max_length=150)
+    tipo = models.CharField(max_length=7, choices=Tipo.choices, default=Tipo.CAMINHO)
+    distancia_m = models.FloatField("distância medida em metros", validators=[MinValueValidator(0.01)])
+    geometria = models.JSONField(
+        default=list, blank=True, validators=[validar_geometria_externa],
+        help_text="Pares [latitude, longitude] das curvas do caminho, da origem ao destino. Use [] para um trecho reto.",
+    )
+    bidirecional = models.BooleanField(default=True)
+    validada = models.BooleanField(default=False, help_text="Marque após conferir o caminho e a geometria no local.")
+    acessibilidade_verificada = models.BooleanField(
+        default=False, help_text="Marque após verificar que todo o caminho é acessível e sem degraus.",
+    )
+
+    class Meta:
+        verbose_name = "conexão externa"
+        verbose_name_plural = "conexões externas"
+        constraints = [
+            models.CheckConstraint(condition=~Q(origem=F("destino")), name="conexao_externa_pontos_distintos"),
+            models.CheckConstraint(condition=Q(distancia_m__gt=0), name="conexao_externa_distancia_positiva"),
+            models.CheckConstraint(
+                condition=Q(acessibilidade_verificada=False) | Q(validada=True),
+                name="conexao_externa_acessivel_validada",
+            ),
+            models.CheckConstraint(
+                condition=~Q(tipo="escada", acessibilidade_verificada=True),
+                name="conexao_externa_escada_sem_acessibilidade",
+            ),
+        ]
+
+    def __str__(self):
+        return self.nome
+
+    def clean(self):
+        super().clean()
+        if self.acessibilidade_verificada and self.tipo == self.Tipo.ESCADA:
+            raise ValidationError({"acessibilidade_verificada": "Uma escada não é um trecho sem degraus."})
+
+
+class RegistroInventario(models.Model):
+    class Situacao(models.TextChoices):
+        PUBLICADO = "Local publicado", "Local publicado"
+        PARCIAL = "Local parcial", "Local parcial"
+        REFERENCIA_2024 = "Referência 2024", "Referência 2024"
+        REFERENCIA_ANTERIOR = "Referência anterior", "Referência anterior"
+        DIVERGENCIA = "Conferir divergência", "Conferir divergência"
+        CONFERIR = "Conferir localização", "Conferir localização"
+
+    identificador = models.CharField(max_length=20, primary_key=True)
+    nome = models.CharField(max_length=150)
+    categoria = models.CharField(max_length=100)
+    setor = models.CharField("prédio / setor publicado", max_length=150)
+    pavimento_publicado = models.CharField(max_length=100)
+    codigo_publicado = models.CharField(max_length=100)
+    situacao = models.CharField("situação da localização", max_length=30, choices=Situacao.choices)
+    referencia_fisica = models.TextField("referência física", blank=True)
+    observacoes = models.TextField(blank=True)
+    epoca_fonte = models.CharField("época da fonte", max_length=100)
+    data_consulta = models.DateField("data de consulta")
+    fontes = models.JSONField(default=list)
+    espaco = models.ForeignKey(
+        Espaco, on_delete=models.SET_NULL, null=True, blank=True, related_name="registros_inventario",
+    )
+    predio = models.ForeignKey(
+        Predio, on_delete=models.SET_NULL, null=True, blank=True, related_name="registros_inventario",
+    )
+    acesso_externo = models.ForeignKey(
+        AcessoExterno, on_delete=models.SET_NULL, null=True, blank=True, related_name="registros_inventario",
+    )
+
+    class Meta:
+        ordering = ["identificador"]
+        verbose_name = "registro do inventário"
+        verbose_name_plural = "registros do inventário"
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(espaco__isnull=True, predio__isnull=True)
+                    | Q(espaco__isnull=True, acesso_externo__isnull=True)
+                    | Q(predio__isnull=True, acesso_externo__isnull=True)
+                ),
+                name="registro_inventario_vinculo_unico",
+                violation_error_message="Vincule o registro a um único local.",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.identificador} — {self.nome}"
 
 
 class Administrador(models.Model):
@@ -273,15 +443,19 @@ class Aula(models.Model):
         related_name="aulas",
     )
     disciplina = models.CharField(max_length=150)
+    turma = models.CharField(max_length=40, blank=True)
     dia_semana = models.PositiveSmallIntegerField(
         choices=DIAS_SEMANA,
     )
     horario_inicio = models.TimeField()
     horario_fim = models.TimeField()
+    codigo_sala = models.CharField("código da sala", max_length=50, blank=True)
     sala = models.ForeignKey(
         Espaco,
         on_delete=models.PROTECT,
         related_name="aulas",
+        null=True,
+        blank=True,
     )
 
     class Meta:
@@ -307,3 +481,16 @@ class Aula(models.Model):
             f"{self.get_dia_semana_display()} "
             f"{self.horario_inicio:%H:%M}"
         )
+
+    @property
+    def problema_sala(self):
+        if not self.sala_id:
+            if self.codigo_sala:
+                return f"A sala {self.codigo_sala} ainda precisa ser vinculada ao catálogo."
+            return "Vincule a aula a um espaço do catálogo."
+        if not self.sala.publicado:
+            return f"O cadastro da sala {self.sala.codigo} está em revisão."
+        codigo = self.codigo_sala.strip().casefold()
+        if codigo and codigo != self.sala.codigo.strip().casefold():
+            return f"O código registrado {self.codigo_sala} diverge do código atual {self.sala.codigo}. Revise o vínculo."
+        return ""

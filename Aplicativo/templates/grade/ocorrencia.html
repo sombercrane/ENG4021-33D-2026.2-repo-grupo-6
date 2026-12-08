@@ -1,0 +1,24 @@
+{% with aula=ocorrencia.aula %}
+<article class="grade-aula" data-inicio-aula="{{ ocorrencia.inicio|date:'c' }}"
+         {% if not aula.problema_sala %}data-destino-aula="espaco-{{ aula.sala_id }}"{% endif %}>
+    <h4>{{ aula.disciplina }}{% if aula.turma %} · Turma {{ aula.turma }}{% endif %}</h4>
+    <p>
+        {% if ocorrencia.outro_dia %}
+            {{ aula.get_dia_semana_display }}, {{ ocorrencia.inicio|date:"d/m" }} (outro dia)
+        {% else %}
+            Hoje
+        {% endif %}
+        · {{ ocorrencia.inicio|time:"H:i" }}–{{ ocorrencia.fim|time:"H:i" }}
+        {% if ocorrencia.minutos_ate_inicio %} · Começa em {{ ocorrencia.tempo_ate_inicio }}{% endif %}
+    </p>
+    {% if aula.problema_sala %}
+        <p class="grade-alerta">{{ aula.problema_sala }}</p>
+        <a href="{% url 'editar_aula' aula.pk %}">Corrigir vínculo da sala</a>
+    {% else %}
+        <p>{{ aula.sala.codigo|default:aula.sala.nome }} · {{ aula.sala.andar.predio.nome }} · {{ aula.sala.andar.nome }}</p>
+        <p class="grade-nota" data-estimativa-aula hidden></p>
+        <a class="botao botao-secundario" data-ir-para-sala="espaco-{{ aula.sala_id }}"
+           href="{% url 'mapa' %}?destino=espaco-{{ aula.sala_id }}#mapa-navegacao">Ir para a sala</a>
+    {% endif %}
+</article>
+{% endwith %}

@@ -1,169 +1,134 @@
-{% extends 'base.html' %}
+{% extends "base.html" %}
 {% load static %}
 
-{% block titulo %}
-Mapa - LocalizaPUC
-{% endblock %}
-
-{% block body_class %}
-tela-mapa
-{% endblock %}
+{% block titulo %}Mapa | Localiza PUC{% endblock %}
+{% block body_class %}tela-mapa{% endblock %}
 
 {% block css_extra %}
-<link rel="stylesheet"
-  href="{% static 'css/Mapa-CSS.css' %}">
-<link rel="stylesheet"
-  href="{% static 'css/responsivo.css' %}">
-<link rel="stylesheet"
-  href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
-  crossorigin="anonymous">
-<link rel="stylesheet"
-  href="{% static 'css/mapa-leaflet.css' %}">
-<link rel="stylesheet"
-  href="{% static 'css/mapa-layout.css' %}">
+<link rel="stylesheet" href="{% static 'vendor/leaflet/leaflet.css' %}">
+<link rel="stylesheet" href="{% static 'css/mapa-leaflet.css' %}">
+<link rel="stylesheet" href="{% static 'css/mapa-layout.css' %}">
+<link rel="stylesheet" href="{% static 'css/planta.css' %}">
 {% endblock %}
 
 {% block extra_head %}
-<script defer
-  src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
-  crossorigin="anonymous"></script>
-<script defer
-  src="{% static 'js/mapa-leaflet.js' %}"></script>
+<script defer src="{% static 'vendor/leaflet/leaflet.js' %}"></script>
+<script defer src="{% static 'js/planta.js' %}"></script>
+<script defer src="{% static 'js/mapa-percurso.js' %}"></script>
+<script defer src="{% static 'js/grade.js' %}"></script>
+<script defer src="{% static 'js/mapa-leaflet.js' %}"></script>
 {% endblock %}
 
 {% block conteudo %}
-<div class="container">
-  <h1 class="titulo">Mapa da PUC-Rio</h1>
-
-  <div class="mapa-layout">
-    <aside class="mapa-busca" aria-label="Busca no campus">
-      <form id="mapa-filtros" method="get" action="{% url 'mapa' %}"
-            data-sugestoes-url="{% url 'sugestoes_pesquisa' %}">
-        {% for campo in formulario %}
-        <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
-        {{ campo }}
-        {% if campo.name == "busca" %}
-        <datalist id="mapa-sugestoes"></datalist>
-        {% endif %}
-        {{ campo.errors }}
-        {% endfor %}
+<h1 class="mapa-titulo">Mapa da PUC-Rio</h1>
+<div id="mapa-portal" class="mapa-layout"
+     data-roteiro-url="{% url 'roteiro_mapa' %}"
+     data-proximos-url="{% url 'locais_proximos' %}">
+  <section class="mapa-busca mapa-painel" aria-label="Busca no campus">
+    <form id="mapa-filtros" method="get" action="{% url 'mapa' %}"
+          data-sugestoes-url="{% url 'sugestoes_pesquisa' %}">
+      <label class="mapa-busca-titulo" for="{{ formulario.busca.id_for_label }}">Pesquisar no campus</label>
+      <div class="mapa-busca-linha">
+        {{ formulario.busca }}
         <button type="submit" class="botao">Buscar</button>
-        {% if filtros_ativos %}<a class="mapa-limpar" href="{% url 'mapa' %}">Limpar filtros</a>{% endif %}
-      </form>
+      </div>
+      {{ formulario.busca.errors }}
+      <ul id="mapa-sugestoes" class="mapa-sugestoes" aria-label="Sugestões de busca" hidden></ul>
+      <details class="mapa-filtros" {% if filtros_ativos %}open{% endif %}>
+        <summary>Filtros</summary>
+        {% for campo in formulario.visible_fields %}
+          {% if campo.name != "busca" %}
+          <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+          {{ campo }}
+          {{ campo.errors }}
+          {% endif %}
+        {% endfor %}
+        <a class="mapa-limpar" id="mapa-limpar-filtros" href="{% url 'mapa' %}">Limpar filtros</a>
+      </details>
+    </form>
+    {% include "grade/painel.html" %}
+  </section>
 
-      {% if pagina is not None %}
-      <section class="mapa-resultados" aria-labelledby="mapa-resultados-titulo">
-        <h2 id="mapa-resultados-titulo">{% if filtros_ativos %}Resultados{% else %}Locais no campus{% endif %}</h2>
-        <ul>
-          {% for local in pagina %}
-          <li>
-            <a href="{{ local.url }}">{{ local.nome }}</a>
-            <small>{{ local.tipo }}{% if local.detalhe %} · {{ local.detalhe }}{% endif %}</small>
-            {% if local.no_mapa %}<button type="button" data-focar-local="{{ local.id }}" hidden
-                 aria-label="Mostrar {{ local.nome }} no mapa">Ver no mapa</button>{% endif %}
-          </li>
-          {% empty %}
-          <li>Nenhum local encontrado com esses filtros.</li>
+  <section class="mapa-coluna" aria-label="Mapa do campus">
+    {% include "mapa/leaflet.html" %}
+    <p id="mapa-tiles-aviso" class="mapa-nota" role="status" hidden>
+      O mapa de fundo está indisponível. Os locais cadastrados e os controles do mapa continuam disponíveis.
+    </p>
+    <details class="mapa-legenda">
+      <summary>Legenda dos marcadores</summary>
+      <ul>
+        <li><span class="mapa-legenda-pin mapa-marcador--predio">PR</span> Prédio</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--sala">SA</span> Sala</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--laboratorio">LB</span> Laboratório</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--auditorio">AU</span> Auditório</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--biblioteca">BI</span> Biblioteca</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--restaurante">AL</span> Alimentação</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--banheiro">WC</span> Banheiro</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--entrada">EN</span> Entrada</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--elevador">♿</span> Elevador</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--rampa">♿</span> Rampa</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--escada">ES</span> Escada</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--outro">•</span> Outro</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--gps">EU</span> Minha localização</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--origem">O</span> Origem</li>
+        <li><span class="mapa-legenda-pin mapa-marcador--destino">D</span> Destino</li>
+      </ul>
+    </details>
+    <div id="mapa-local-selecionado" hidden></div>
+  </section>
+
+  <section id="mapa-navegacao" class="mapa-navegacao mapa-painel" aria-labelledby="mapa-trajeto-titulo" hidden>
+    <h2 id="mapa-trajeto-titulo">Traçar rota</h2>
+    <form id="mapa-rota" method="post">
+      {% csrf_token %}
+      <label for="entrada-select">Origem</label>
+      <select id="entrada-select" class="campo">
+        <option value="">Escolha uma entrada do campus</option>
+        {% for entrada in mapa_config.entradas %}
+          {% if entrada.no_mapa %}<option value="{{ entrada.id }}">{{ entrada.nome }}</option>{% endif %}
+        {% endfor %}
+      </select>
+      <div class="mapa-acoes">
+        <button id="localizacao-botao" type="button" class="botao botao-secundario" hidden>Minha localização</button>
+        <button id="mapa-origem-manual" type="button" class="botao botao-secundario" aria-pressed="false" hidden>Marcar no mapa</button>
+      </div>
+      <p id="localizacao-aviso" class="mapa-nota" role="status"></p>
+      <p class="mapa-destino"><strong>Destino</strong><br><span id="mapa-destino-nome">Escolha um destino na busca ou no mapa.</span></p>
+      <label class="mapa-checkbox">
+        <input id="mapa-acessivel" name="acessivel" type="checkbox" value="on">
+        Rota acessível
+      </label>
+      <div class="mapa-acoes">
+        <button id="mapa-calcular" type="submit" class="botao" disabled>Calcular rota</button>
+        <button id="mapa-limpar-rota" type="button" class="botao botao-secundario" hidden>Limpar rota</button>
+      </div>
+      <p id="mapa-google-nota" class="mapa-nota" hidden>Se necessário, o trajeto a pé envia as coordenadas ao Google Maps.</p>
+    </form>
+    <p id="mapa-rota-aviso" role="status"></p>
+    <div id="mapa-rota-resultado"></div>
+
+    <details class="mapa-proximos">
+      <summary>Locais próximos</summary>
+      <form id="mapa-proximos" method="post">
+        <label for="mapa-proximos-categoria">Categoria</label>
+        <select id="mapa-proximos-categoria" name="categoria" class="campo">
+          {% for chave, nome in categorias_proximas %}
+          <option value="{{ chave }}">{{ nome }}</option>
           {% endfor %}
-        </ul>
-        {% if pagina.has_other_pages %}
-        <nav class="mapa-paginacao" aria-label="Páginas de resultados">
-          {% if pagina.has_previous %}<a href="{% querystring page=pagina.previous_page_number %}">Anterior</a>{% endif %}
-          <span>{{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
-          {% if pagina.has_next %}<a href="{% querystring page=pagina.next_page_number %}">Próxima</a>{% endif %}
-        </nav>
-        {% endif %}
-      </section>
-      {% endif %}
-    </aside>
-
-    <div class="mapa-coluna">
-      {% if demo %}
-      <p class="mapa-destaque"><a href="{% url 'detalhe_predio' demo.pk %}">Abrir prédio de demonstração</a> · Percurso e plantas simulados.</p>
-      {% endif %}
-      {% if proxima_aula %}
-      <section class="mapa-destaque" aria-label="Próxima aula">
-        <strong>{% if proxima_aula.em_andamento %}Aula em andamento{% else %}Próxima aula{% endif %}</strong>
-        <p>{{ proxima_aula.aula.disciplina }} · {{ proxima_aula.inicio|date:"l, H:i" }}</p>
-        <a href="{% url 'detalhe_espaco' proxima_aula.aula.sala_id %}">
-          {{ proxima_aula.aula.sala.nome }} · {{ proxima_aula.aula.sala.andar.predio.nome }}
-        </a>
-        <button type="button" data-focar-local="espaco-{{ proxima_aula.aula.sala_id }}" hidden>Ver no mapa</button>
-      </section>
-      {% endif %}
-      <section class="mapa-localizacao" aria-label="Origem do trajeto">
-        <button id="localizacao-botao" type="button" class="botao" hidden>Usar minha localização</button>
-        <label for="entrada-select">Ou escolha uma entrada de referência</label>
-        <select id="entrada-select" class="campo">
-          <option value="">Escolha uma entrada</option>
-          <option value="-22.9791274,-43.2319012">Entrada 1 · Av. Padre Leonel Franca</option>
-          <option value="-22.9773516,-43.2314211">Entrada 2 · Marquês de São Vicente</option>
         </select>
-        <p id="localizacao-aviso" role="status"></p>
-        <form id="banheiro-proximo" action="{% url 'banheiro_proximo' %}" method="post" hidden>
-          {% csrf_token %}
-          <button type="submit" class="botao" disabled>Buscar banheiro perto da origem</button>
-        </form>
-        <div id="banheiro-resultado" role="status"></div>
-      </section>
+        <button id="mapa-proximos-botao" type="submit" class="botao botao-secundario" disabled>Buscar perto da origem</button>
+      </form>
+      <div id="mapa-proximos-resultado" aria-live="polite"></div>
+    </details>
+  </section>
 
-      <section class="cartao-mapa" aria-label="Mapa do campus">
-        {% include 'mapa/leaflet.html' %}
-      </section>
-      <section class="legenda"
-        aria-label="Legenda dos marcadores">
-        <h3>Legenda</h3>
-        <ul class="legenda-lista">
-          <li>
-            <span class="mapa-marcador mapa-marcador--predio"><span class="mapa-pin"><span>PR</span></span></span>
-            Prédio
-          </li>
-          <li>
-            <span class="mapa-marcador mapa-marcador--sala"><span class="mapa-pin"><span>SA</span></span></span>
-            Sala
-          </li>
-          <li>
-            <span class="mapa-marcador mapa-marcador--laboratorio"><span class="mapa-pin"><span>LB</span></span></span>
-            Laboratório
-          </li>
-          <li>
-            <span class="mapa-marcador mapa-marcador--auditorio"><span class="mapa-pin"><span>AU</span></span></span>
-            Auditório
-          </li>
-          <li>
-            <span class="mapa-marcador mapa-marcador--biblioteca"><span class="mapa-pin"><span>BI</span></span></span>
-            Biblioteca
-          </li>
-          <li>
-            <span class="mapa-marcador mapa-marcador--restaurante"><span class="mapa-pin"><span>RE</span></span></span>
-            Restaurante
-          </li>
-          <li>
-            <span class="mapa-marcador mapa-marcador--banheiro"><span class="mapa-pin"><span>WC</span></span></span>
-            Banheiro
-          </li>
-          <li>
-            <span class="mapa-marcador mapa-marcador--entrada"><span class="mapa-pin"><span>EN</span></span></span>
-            Entrada
-          </li>
-          <li>
-            <span class="mapa-marcador mapa-marcador--elevador"><span class="mapa-pin"><span>EL</span></span></span>
-            Elevador
-          </li>
-          <li>
-            <span class="mapa-marcador mapa-marcador--escada"><span class="mapa-pin"><span>ES</span></span></span>
-            Escada
-          </li>
-          <li>
-            <span class="mapa-marcador"><span class="mapa-pin"><span>&bull;</span></span></span>
-            Outro
-          </li>
-        </ul>
-      </section>
-
-    </div>
-  </div>
+  <section id="mapa-resultados" class="mapa-resultados mapa-painel" aria-label="Resultados da busca">
+    {% include "mapa/resultados.html" %}
+  </section>
 </div>
+{% if demo %}
+<p class="mapa-nota"><a href="{% url 'detalhe_predio' demo.pk %}">Abrir prédio fictício de demonstração</a></p>
+{% endif %}
+{{ locais_da_pagina|json_script:"mapa-lista" }}
+{{ mapa_config|json_script:"mapa-config" }}
 {% endblock %}

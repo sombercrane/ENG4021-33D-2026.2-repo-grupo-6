@@ -1,0 +1,24 @@
+{% extends "admin/base.html" %}
+{% load static %}
+
+{% block title %}{% if title %}{{ title }} | {% endif %}Administração · Localiza PUC{% endblock %}
+{% block dark-mode-vars %}{% endblock %}
+{% block bodyclass %}{{ block.super }} localiza-admin{% endblock %}
+{% block extrastyle %}{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/base.css' %}">
+{% endblock %}
+
+{% block header %}
+    {% include "componentes/navbar.html" %}
+    {{ block.super }}
+{% endblock %}
+
+{% block branding %}
+<div id="site-name"><a href="{% url 'admin:index' %}">Administração</a></div>
+{% endblock %}
+
+{% block usertools %}
+{% if has_permission and user.has_usable_password %}
+<div id="user-tools"><a href="{% url 'admin:password_change' %}">Alterar senha</a></div>
+{% endif %}
+{% endblock %}

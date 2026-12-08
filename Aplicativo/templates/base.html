@@ -1,6 +1,6 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="pt-br">
+<html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -17,37 +17,18 @@
     <a class="site-pular" href="#conteudo">Ir para o conteúdo</a>
 
     {% block header %}
-    <header class="site-cabecalho">
-        <a class="site-marca" href="{% url 'home' %}">
-            Localiza PUC
-        </a>
-
-        <nav class="site-navegacao" aria-label="Navegação principal">
-            <a href="{% url 'mapa' %}">Mapa</a>
-            <a href="{% url 'mapa' %}#mapa-busca">Pesquisa</a>
-        </nav>
-<div class="site-conta">
-    <a href="{% url 'minha_grade' %}">Minha grade</a>
-    {% if user.is_authenticated %}
-        <span>Olá, {{ user.username }}</span>
-
-        <form method="post" action="{% url 'logout' %}">
-            {% csrf_token %}
-            <button type="submit">Sair</button>
-        </form>
-    {% else %}
-        <a href="{% url 'login' %}">Entrar</a>
-        <a href="{% url 'cadastro' %}">Criar conta</a>
-    {% endif %}
-</div>
-        {% block header_extra %}{% endblock %}
-    </header>
+    {% include "componentes/navbar.html" %}
     {% endblock %}
 
     {% block navigation %}{% endblock %}
 
     <main id="conteudo" class="site-conteudo">
-    {% block conteudo %}{% endblock %}
+        {% if messages %}
+        <ul class="site-mensagens" role="status">
+            {% for message in messages %}<li>{{ message }}</li>{% endfor %}
+        </ul>
+        {% endif %}
+        {% block conteudo %}{% endblock %}
     </main>
 
     {% block footer %}{% endblock %}

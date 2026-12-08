@@ -1,6 +1,8 @@
 from django import forms
+from django.db.models import Q
 
 from .models import AcessoExterno, Andar, Aula, Espaco, Ponto, Predio
+from .roteiro import OrigemMapa, local_por_chave
 
 CATEGORIAS = [
     ("todos", "Todos"),
@@ -10,11 +12,21 @@ CATEGORIAS = [
     ("auditorio", "Auditórios"),
     ("banheiro", "Banheiros"),
     ("biblioteca", "Bibliotecas"),
-    ("restaurante", "Restaurantes"),
+    ("restaurante", "Alimentação"),
     ("entrada", "Entradas"),
     ("elevador", "Elevadores"),
     ("escada", "Escadas"),
+    ("rampa", "Rampas"),
+    ("outro", "Outros espaços"),
 ]
+
+CATEGORIAS_PROXIMAS = (
+    ("banheiro", "Banheiro"),
+    ("banheiro-acessivel", "Banheiro acessível"),
+    ("elevador", "Elevador"),
+    ("entrada", "Entrada"),
+    ("restaurante", "Alimentação"),
+)
 
 
 class PesquisaForm(forms.Form):
@@ -24,7 +36,7 @@ class PesquisaForm(forms.Form):
         label="Pesquisar",
         widget=forms.TextInput(attrs={
             "placeholder":
-                "Buscar sala, prédio, ponto ou código",
+                "Nome ou código do local",
             "class": "campo-busca",
         }),
     )
@@ -44,6 +56,14 @@ class PesquisaForm(forms.Form):
         return cat or "todos"
 
 
+class SeletorDeAndar(forms.Select):
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        opcao = super().create_option(name, value, label, selected, index, subindex, attrs)
+        if value:
+            opcao["attrs"]["data-predio"] = value.instance.predio_id
+        return opcao
+
+
 class PesquisaMapaForm(PesquisaForm):
     """Formulario da tela do mapa: busca e categoria (herdados de
     PesquisaForm) mais prédio e andar, vindos do banco."""
@@ -59,6 +79,7 @@ class PesquisaMapaForm(PesquisaForm):
         required=False,
         empty_label="Todos os andares",
         label="Andar",
+        widget=SeletorDeAndar,
     )
 
     def __init__(self, *args, **kwargs):
@@ -98,11 +119,13 @@ class AulaForm(forms.ModelForm):
         model = Aula
         fields = [
             "disciplina",
+            "turma",
             "dias_semana",
             "dia_semana",
             "horario_inicio",
             "horario_fim",
             "sala",
+            "codigo_sala",
         ]
         labels = {
             "disciplina": "Disciplina",
@@ -140,6 +163,10 @@ class AulaForm(forms.ModelForm):
         else:
             self.fields.pop("dia_semana")
 
+        if self.instance.sala_id:
+            self.initial["codigo_sala"] = ""
+        self.fields["codigo_sala"].help_text = "Preencha se a sala ainda estiver sem vínculo com o catálogo."
+
         for nome in ("horario_inicio", "horario_fim"):
             self.fields[nome].input_formats = ["%H:%M"]
             self.fields[nome].help_text = (
@@ -151,7 +178,8 @@ class AulaForm(forms.ModelForm):
                 campo.widget.attrs["class"] = "campo"
 
         self.fields["sala"].queryset = (
-            Espaco.objects.select_related("andar__predio", "tipo")
+            Espaco.objects.filter(Q(publicado=True) | Q(pk=self.instance.sala_id))
+            .select_related("andar__predio", "tipo")
             .order_by("andar__predio__nome", "codigo", "nome")
         )
         self.fields["sala"].empty_label = "Selecione o espaço"
@@ -161,6 +189,13 @@ class AulaForm(forms.ModelForm):
                 f"{e.andar.predio.sigla} / {e.andar.nome}"
             )
         )
+
+    def clean(self):
+        dados = super().clean()
+        sala = dados.get("sala")
+        if sala:
+            dados["codigo_sala"] = sala.codigo.strip()
+        return dados
 
 
 class DestinoRotaForm(forms.Form):
@@ -175,7 +210,7 @@ class DestinoRotaForm(forms.Form):
             .order_by("andar__numero", "nome", "pk")
         )
         espacos = (
-            Espaco.objects.filter(andar__predio=predio)
+            Espaco.objects.filter(andar__predio=predio, publicado=True)
             .select_related("andar", "ponto_acesso__andar")
             .order_by("andar__numero", "nome", "pk")
         )
@@ -214,6 +249,7 @@ class RotaInternaForm(DestinoRotaForm):
 
 class RotaExternaForm(DestinoRotaForm):
     field_order = ("chegada", "destino", "acessivel")
+    acessivel = forms.BooleanField(label="Usar rota acessível", required=False)
     origem_latitude = forms.FloatField(min_value=-90, max_value=90, widget=forms.HiddenInput)
     origem_longitude = forms.FloatField(min_value=-180, max_value=180, widget=forms.HiddenInput)
     chegada = forms.ModelChoiceField(
@@ -239,3 +275,45 @@ class RotaExternaForm(DestinoRotaForm):
         else:
             campo.required = False
             campo.empty_label = "Referência do prédio"
+
+
+class OrigemRotaMapaForm(forms.Form):
+    origem = forms.CharField(max_length=32)
+    origem_latitude = forms.FloatField(min_value=-90, max_value=90, required=False)
+    origem_longitude = forms.FloatField(min_value=-180, max_value=180, required=False)
+    acessivel = forms.BooleanField(required=False)
+
+    def clean_origem(self):
+        chave = self.cleaned_data["origem"]
+        if chave in ("gps", "mapa"):
+            return chave
+        local = local_por_chave(chave)
+        if local is None:
+            raise forms.ValidationError("Selecione uma origem cadastrada.")
+        return local
+
+    def clean(self):
+        dados = super().clean()
+        tipo = dados.get("origem")
+        if tipo in ("gps", "mapa"):
+            latitude, longitude = dados.get("origem_latitude"), dados.get("origem_longitude")
+            if latitude is None or longitude is None:
+                self.add_error("origem", "Informe as coordenadas da origem selecionada.")
+            else:
+                nome = "Minha localização" if tipo == "gps" else "Ponto marcado no mapa"
+                dados["origem"] = OrigemMapa(nome, latitude, longitude)
+        return dados
+
+
+class RotaMapaForm(OrigemRotaMapaForm):
+    destino = forms.CharField(max_length=32)
+
+    def clean_destino(self):
+        local = local_por_chave(self.cleaned_data["destino"])
+        if local is None:
+            raise forms.ValidationError("Selecione um destino cadastrado.")
+        return local
+
+
+class LocaisProximosForm(OrigemRotaMapaForm):
+    categoria = forms.ChoiceField(choices=CATEGORIAS_PROXIMAS)

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+
+{% block body_class %}tela-conta{% endblock %}
+
+{% block conteudo %}
+<section class="cartao conta" aria-labelledby="conta-titulo">
+    <h1 id="conta-titulo">{% block titulo_conta %}{% endblock %}</h1>
+    {% block conteudo_conta %}{% endblock %}
+</section>
+{% endblock %}

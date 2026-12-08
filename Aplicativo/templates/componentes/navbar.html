@@ -1,0 +1,28 @@
+{% with pagina=request.resolver_match.url_name %}
+<header class="site-cabecalho">
+    <div class="site-barra">
+        <a class="site-marca" href="{% url 'home' %}">
+            <span class="site-marca-icone" aria-hidden="true"></span>
+            Localiza PUC
+        </a>
+        <nav class="site-navegacao" aria-label="Navegação principal">
+            <a class="site-link" href="{% url 'mapa' %}"{% if pagina == "home" or pagina == "mapa" %} aria-current="page"{% endif %}>Mapa</a>
+            <a class="site-link" href="{% url 'mapa' %}#mapa-busca">Pesquisar</a>
+            <a class="site-link" href="{% url 'minha_grade' %}"{% if pagina == "minha_grade" or pagina == "cadastrar_aula" or pagina == "editar_aula" or pagina == "remover_aula" %} aria-current="page"{% endif %}>Minha grade</a>
+        </nav>
+        <div class="site-conta">
+            {% if user.is_authenticated %}
+                <span class="site-conta-nome" title="{{ user.get_username }}">{{ user.get_username }}</span>
+                {% if user.is_staff %}<a class="site-link" href="{% url 'admin:index' %}">Administração</a>{% endif %}
+                <form method="post" action="{% url 'logout' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="botao botao-secundario">Sair</button>
+                </form>
+            {% else %}
+                <a class="site-link" href="{% url 'login' %}">Entrar</a>
+                <a class="botao" href="{% url 'cadastro' %}">Criar conta</a>
+            {% endif %}
+        </div>
+    </div>
+</header>
+{% endwith %}
