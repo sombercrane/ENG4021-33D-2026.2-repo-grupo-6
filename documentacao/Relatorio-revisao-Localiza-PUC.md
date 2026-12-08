@@ -144,3 +144,19 @@ O fundo do portal é branco. A barra e as ações usam verde-mata, os cartões d
 Um percurso interno validado pode ser apresentado por andar mesmo quando a entrada ainda precisa de georreferenciamento. O roteiro mantém explícita a ligação pendente com o traçado externo. A L122, no 1º andar do Cardeal Leme, tem orientação de chegada pelos pilotis junto ao Auditório Padre Anchieta. O estudo público do corredor apresenta uma planta parcial sem os números das salas. A porta da L122 e as conexões a partir da entrada ainda precisam ser mapeadas e validadas. [Mapa institucional dos pilotis](https://www.puc-rio.br/vemnapucrio/downloads/mapa_campus_puc-rio.pdf) · [Planta parcial do 1º andar do Leme](https://www.maxwell.vrac.puc-rio.br/23357/23357_6.PDF#page=21) · [Prévia da L122](http://127.0.0.1:8001/?destino=espaco-52)
 
 A orientação do Leme foi aplicada à cópia da prévia pela migração `0016_orientar_chegada_ao_leme`. Os 63 testes passaram. No Edge, as telas públicas foram conferidas em larguras de 320 e 390 px. Também foram verificados o retorno à grade após o login, o aviso de sessão encerrada, o acesso administrativo e o desenho de um percurso fictício com plantas de dois andares.
+
+## Inventário do campus em 1º de dezembro de 2026
+
+O banco local recebeu os 425 registros conferidos no CSV, na planilha e no PDF. As migrações `0023` e `0024` reproduzem a carga em outros bancos. O catálogo local ganhou 106 espaços e quatro prédios e agora tem 311 espaços, 104 andares e 21 prédios. A carga corrigiu as referências do Bandejão, do acervo CETUC e do Instituto Gênesis. Os arquivos locais são `Aplicativo/db.local.sqlite3` e `Aplicativo/db.antes-inventario-20261201-184854-407557.sqlite3`. [Migração de dados](../Aplicativo/dados/migrations/0024_importar_inventario_do_campus.py)
+
+O Django Admin exibe os dados e as fontes em **Registros do inventário**. A busca exibe os 165 itens que ficaram como referência com as informações e ressalvas publicadas. Os quatro prédios novos ainda precisam de coordenadas para o traçado externo.
+
+O SQLite passou nas verificações de integridade e de chaves estrangeiras. O `manage.py check` e a conferência de migrações passaram. Dos 90 testes, 88 passaram. Os dois testes que falharam esperam que `rota-etapas` não apareça quando a cobertura do percurso interno é insuficiente. As mesmas falhas foram reproduzidas com as migrações até `0022`. [Testes de rotas internas](../Aplicativo/dados/test_rotas.py)
+
+## Retomada em 3 de dezembro de 2026
+
+O commit `f307b85`, na branch `feature/p5-rota-acessivel`, reúne o inventário e as correções de busca, GPS e orientações de chegada. O SQLite local está migrado até `0027`. A busca prioriza a sede atual do Gênesis. `TESTE01` e `BAN-L-01-F` estão despublicados e disponíveis no admin. Backup local anterior às correções em `Aplicativo/db.antes-rotas-20261202-101139-025652.sqlite3`.
+
+Os 95 testes do Django passaram, assim como o teste isolado do botão **Usar esta portaria** em JavaScript. O fluxo também passou no Edge com GPS simulado, incluindo a confirmação da portaria e o recálculo da rota acessível. A malha local gera um traçado aproximado para 18 dos 20 prédios a partir de cada portaria. O mapa já inclui o IMA, o Padre Pedro Velloso e o Van de Graaff.
+
+No Leme, use o hall dos elevadores nos pilotis como referência para levantar o acesso georreferenciado, a subida e os corredores até as portas da `L120` e da `L122`. Registre as distâncias e verifique as condições de acessibilidade. Também falta confirmar a posição do Edifício Metro, a ligação externa ao Van de Graaff e o pavimento do banheiro `BAN-L-01-F` antes de republicá-lo. [Referência dos pilotis](https://www.mat.puc-rio.br/informacoes)
